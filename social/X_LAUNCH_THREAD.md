@@ -82,6 +82,6 @@ Everything is live, open-weight, and reproducible:
 • **Hugging Face LoRA (MIT 1,244-Tensor RL Model-Soup PEFT + GGUF LoRA):**
   https://huggingface.co/MalxTech/YardCat-1-Flash-LoRA
 • **GitHub (Apache-2.0 Code, RL Recipe, Custom GGUF Merger & `SETUP_FOR_AGENTS.md`):**
-  https://github.com/YoMosa2009/yardcat-1
+  https://github.com/YoMosa2009/Yardcat-1-Flash
 
 Built by @YoMosa2009 / **YardCat AI** on top of MIT-licensed `zai-org/GLM-5.3-Flash`.

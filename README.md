@@ -14,7 +14,7 @@
 
 **Think Less. Think Smarter. Run Anywhere.**
 
-**YardCat-1-Flash** is an open-source, open-weight frontier reasoning release by **Mosa Al-Saegh ([YardCat AI](https://github.com/YoMosa2009/yardcat-1) · [GGUF Weights (MIT)](https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF) · [PEFT & GGUF LoRA (MIT)](https://huggingface.co/MalxTech/YardCat-1-Flash-LoRA))**, built directly on native **`zai-org/GLM-5.3-Flash`** (**320.6B total / 18B active MoE**, MIT licensed — **not a distilled student model**).
+**YardCat-1-Flash** is an open-source, open-weight frontier reasoning release by **Mosa Al-Saegh ([YardCat AI](https://github.com/YoMosa2009/Yardcat-1-Flash) · [GGUF Weights (MIT)](https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF) · [PEFT & GGUF LoRA (MIT)](https://huggingface.co/MalxTech/YardCat-1-Flash-LoRA))**, built directly on native **`zai-org/GLM-5.3-Flash`** (**320.6B total / 18B active MoE**, MIT licensed — **not a distilled student model**).
 
 - **Technical Report & Full RL / Merger / Ablation Methodology:** [`TRAINING_METHODOLOGY.md`](TRAINING_METHODOLOGY.md)
 - **Ready-to-Run Local GGUF (`102 GiB`, 4 shards, MIT):** [`huggingface.co/MalxTech/YardCat-1-Flash-GGUF`](https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF)
@@ -146,6 +146,6 @@ GLM53_DEFAULT_EFFORT=low python deploy/glm53_effort_proxy.py --tier full --host 
 
 ## Credits & Links
 
-- **Author & Lab:** Mosa Al-Saegh — **YardCat AI** ([`github.com/YoMosa2009/yardcat-1`](https://github.com/YoMosa2009/yardcat-1) · [`huggingface.co/MalxTech/YardCat-1-Flash-GGUF`](https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF))
+- **Author & Lab:** Mosa Al-Saegh — **YardCat AI** ([`github.com/YoMosa2009/Yardcat-1-Flash`](https://github.com/YoMosa2009/Yardcat-1-Flash) · [`huggingface.co/MalxTech/YardCat-1-Flash-GGUF`](https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF))
 - **Upstream Base & Quant Recipe:** [`zai-org/GLM-5.3-Flash`](https://huggingface.co/zai-org/GLM-5.3-Flash) (MIT) · [`unsloth/GLM-5.3-Flash-GGUF`](https://huggingface.co/unsloth/GLM-5.3-Flash-GGUF) Dynamic 2.0 imatrix
 - **Local Inference Engine:** [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) (`glm5-next` + `--moe-cache-fit`)

@@ -80,6 +80,6 @@ llama-server \
 ### Links
 - **Hugging Face GGUF (MIT Weights, 4-shard `UD-Q2_K_XL` & Raw 92-Task JSONs):** https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF
 - **Hugging Face LoRA (MIT 1,244-tensor RL Model-Soup PEFT + GGUF LoRA):** https://huggingface.co/MalxTech/YardCat-1-Flash-LoRA
-- **GitHub (Apache-2.0 Code, RL Recipe, Custom GGUF Merger, Methodology & `SETUP_FOR_AGENTS.md`):** https://github.com/YoMosa2009/yardcat-1
+- **GitHub (Apache-2.0 Code, RL Recipe, Custom GGUF Merger, Methodology & `SETUP_FOR_AGENTS.md`):** https://github.com/YoMosa2009/Yardcat-1-Flash
 
 Happy to share any details on the Dr. GRPO + Model-Soup RL setup, the custom streaming GGUF LoRA merger, or our HOPE pruning ablation!
