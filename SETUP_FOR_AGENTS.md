@@ -97,6 +97,8 @@ cmake --build build --config Release -j"$(sysctl -n hw.ncpu)" --target llama-ser
 
 ### 4A. Start `llama-server`
 
+> **VRAM Headroom Tip for AI Coding Harnesses:** Always pass `-ub 2048 -b 2048` (instead of letting `--moe-cache-fit` default to `-ub 8192`) so large 10K–128K system/tool prompts have generous CUDA scratchpad headroom and never OOM.
+
 **Windows (PowerShell):**
 ```powershell
 .\llama.cpp\build\bin\Release\llama-server.exe `
@@ -104,6 +106,7 @@ cmake --build build --config Release -j"$(sysctl -n hw.ncpu)" --target llama-ser
   -ngl 999 `
   -ot "\.ffn_(gate|up|down)_exps\.=CPU" `
   --moe-cache-fit `
+  -ub 2048 -b 2048 `
   -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on --jinja `
   --host 127.0.0.1 --port 11436
 ```
@@ -115,20 +118,35 @@ cmake --build build --config Release -j"$(sysctl -n hw.ncpu)" --target llama-ser
   -ngl 999 \
   -ot "\.ffn_(gate|up|down)_exps\.=CPU" \
   --moe-cache-fit \
+  -ub 2048 -b 2048 \
   -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on --jinja \
   --host 127.0.0.1 --port 11436
 ```
 
-### 4B. Start the Effort & Sampling Proxy (Recommended)
+### 4B. Start the Universal OpenAI Effort & Thinking-Budget Proxy (Strongly Recommended)
 
-GLM-5.3-Flash defaults silently to `Reasoning Effort: Max` if `chat_template_kwargs.reasoning_effort` isn't sent. Our proxy enforces clean `low`/`high`/`max` routing and our verified sampling defaults (`temperature=0.85`, `top_p=0.95`, `min_p=0.02`, `repeat_penalty=1.0`):
+`deploy/glm53_effort_proxy.py` makes YardCat-1-Flash 100% drop-in compatible with every AI coding harness (Claude Code, Antigravity, Cursor, Cline, Roo Code, Codex, Open WebUI, Aider):
+- Prevents GLM-5.3's silent fallback to `Reasoning Effort: Max`
+- Enforces `llama.cpp`'s native sampler-level **`reasoning_budget_tokens`** hard cap + smooth `</think>` transition message so the model never wastes thousands of tokens drafting full files inside `<think>`
+- Normalizes modern OpenAI harness fields (`role: "developer"`, `max_completion_tokens`, multipart content arrays, `tool_calls`, CORS, full SSE streaming, and strips stale `reasoning_content` from multi-turn history)
 
 ```bash
 pip install fastapi uvicorn httpx
-GLM53_DEFAULT_EFFORT=low python deploy/glm53_effort_proxy.py --tier full --host 127.0.0.1 --port 11437
+python deploy/glm53_effort_proxy.py --tier full --default-effort low --host 127.0.0.1 --port 11437
 ```
 
-Point any OpenAI-compatible client (Open WebUI, Cursor, Cline, Aider, Antigravity) at `http://127.0.0.1:11437/v1` and select model `yardcat-1-flash-low`, `yardcat-1-flash-high`, or `yardcat-1-flash-max`.
+*(Pass `--api-key yc-your-secret` if exposing over a tunnel; omit for passwordless local `127.0.0.1` access.)*
+
+Point any OpenAI-compatible client at **`http://127.0.0.1:11437/v1`** and pick your mode:
+
+| Model ID | Hard Thinking Token Cap | Sampling Preset (`repeat_penalty=1.0`) | Best For |
+| :--- | :---: | :--- | :--- |
+| **`yardcat-1-flash-instant`** | **`0` tokens** *(zero thinking)* | `temp=0.65, top_p=0.90, min_p=0.03` | Instant direct answers & rapid tool calls |
+| **`yardcat-1-flash-low`** *(or `yardcat-1-flash`)* | **`384` tokens max** | `temp=0.70, top_p=0.90, min_p=0.03` | Fast everyday coding & chat *(recommended default)* |
+| **`yardcat-1-flash-high`** | **`1,024` tokens max** | `temp=0.85, top_p=0.95, min_p=0.02` | Hard debugging, architecture & STEM |
+| **`yardcat-1-flash-max`** | **`3,072` tokens max** | `temp=0.95, top_p=0.95, min_p=0.02` | Competition math & hardest reasoning |
+
+*(You can override any request's cap directly by passing `"reasoning_budget_tokens": 200` in the OpenAI request body.)*
 
 ---
 
