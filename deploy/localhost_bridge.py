@@ -1,81 +1,115 @@
 #!/usr/bin/env python3
-"""Localhost forwarder for YardCat-1-Flash running on Google Colab (or any remote server).
+"""Zero-dependency stdlib localhost bridge for YardCat-1-Flash on Google Colab (or any remote server).
 
 Exposes your remote Colab HTTPS endpoint (e.g. https://xxxx.trycloudflare.com)
-locally at http://127.0.0.1:11437/v1 with full SSE streaming support, so any
-AI coding harness that expects a localhost OpenAI-compatible URL works seamlessly.
+locally at http://127.0.0.1:11437/v1 with full SSE streaming support and zero pip dependencies,
+so any AI coding harness that expects a localhost OpenAI-compatible URL works out of the box.
 
 Usage:
-    python deploy/localhost_bridge.py --upstream https://xxxx.trycloudflare.com
+    python deploy/localhost_bridge.py --upstream https://xxxx.trycloudflare.com --api-key yc-live-...
 """
 
 from __future__ import annotations
 
 import argparse
-import os
+import http.client
+import ssl
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import httpx
-import uvicorn
-from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
-
-UPSTREAM = os.environ.get("YARDCAT_REMOTE_URL", "")
-DEFAULT_API_KEY = os.environ.get("YARDCAT_API_KEY", "")
-
-app = FastAPI(title="YardCat-1-Flash Localhost Bridge")
+UPSTREAM_PARSED: urllib.parse.ParseResult
+DEFAULT_API_KEY = ""
+SSL_CTX = ssl.create_default_context()
 
 
-@app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
-async def forward(path: str, request: Request):
-    url = f"{UPSTREAM.rstrip('/')}/{path.lstrip('/')}"
-    body = await request.body()
-    headers = {
-        k: v
-        for k, v in request.headers.items()
-        if k.lower() not in ("host", "content-length", "connection")
-    }
-    if DEFAULT_API_KEY and "authorization" not in {k.lower() for k in headers}:
-        headers["Authorization"] = f"Bearer {DEFAULT_API_KEY}"
+class BridgeHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
 
-    client = httpx.AsyncClient(timeout=None)
-    req = client.build_request(
-        request.method, url, content=body, headers=headers, params=request.query_params
-    )
-    resp = await client.send(req, stream=True)
+    def log_message(self, fmt: str, *args) -> None:
+        print(f"[Bridge] {self.address_string()} - {fmt % args}", flush=True)
 
-    async def stream_body():
+    def _proxy(self) -> None:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        body = self.rfile.read(length) if length > 0 else None
+
+        scheme = UPSTREAM_PARSED.scheme or "https"
+        host = UPSTREAM_PARSED.hostname
+        port = UPSTREAM_PARSED.port or (443 if scheme == "https" else 80)
+        base_path = UPSTREAM_PARSED.path.rstrip("/")
+        target_path = base_path + self.path
+
+        out_headers: dict[str, str] = {"Host": UPSTREAM_PARSED.netloc, "User-Agent": "YardCat-LocalBridge/1.0"}
+        has_auth = False
+        for k, v in self.headers.items():
+            kl = k.lower()
+            if kl in ("host", "connection", "transfer-encoding", "accept-encoding"):
+                continue
+            if kl == "authorization":
+                has_auth = True
+            out_headers[k] = v
+        if DEFAULT_API_KEY and not has_auth:
+            out_headers["Authorization"] = f"Bearer {DEFAULT_API_KEY}"
+
+        conn = (
+            http.client.HTTPSConnection(host, port, timeout=600, context=SSL_CTX)
+            if scheme == "https"
+            else http.client.HTTPConnection(host, port, timeout=600)
+        )
         try:
-            async for chunk in resp.aiter_bytes():
-                yield chunk
-        finally:
-            await resp.aclose()
-            await client.aclose()
+            conn.request(self.command, target_path, body=body, headers=out_headers)
+            resp = conn.getresponse()
 
-    out_headers = {
-        k: v
-        for k, v in resp.headers.items()
-        if k.lower() not in ("content-encoding", "transfer-encoding", "connection", "content-length")
-    }
-    return StreamingResponse(
-        stream_body(),
-        status_code=resp.status_code,
-        headers=out_headers,
-        media_type=resp.headers.get("content-type"),
-    )
+            self.send_response(resp.status, resp.reason)
+            is_sse = "text/event-stream" in (resp.getheader("Content-Type") or "").lower()
+            for k, v in resp.getheaders():
+                kl = k.lower()
+                if kl in ("transfer-encoding", "connection", "keep-alive"):
+                    continue
+                if is_sse and kl == "content-length":
+                    continue
+                self.send_header(k, v)
+            if is_sse:
+                self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
+            while True:
+                chunk = resp.read(1024 if is_sse else 16384)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except Exception as e:
+            msg = f'{{"error": "bridge_error", "detail": "{e}"}}'.encode("utf-8")
+            self.send_response(502)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(msg)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(msg)
+        finally:
+            conn.close()
+
+    do_GET = _proxy
+    do_POST = _proxy
+    do_PUT = _proxy
+    do_DELETE = _proxy
+    do_OPTIONS = _proxy
 
 
 def main() -> None:
-    global UPSTREAM, DEFAULT_API_KEY
+    global UPSTREAM_PARSED, DEFAULT_API_KEY
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--upstream", required=True, help="Colab tunnel base URL, e.g. https://xxxx.trycloudflare.com")
     p.add_argument("--api-key", default="", help="Optional default Bearer API key to inject if client omits it")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=11437)
     args = p.parse_args()
-    UPSTREAM = args.upstream
+    UPSTREAM_PARSED = urllib.parse.urlparse(args.upstream.rstrip("/"))
     DEFAULT_API_KEY = args.api_key
-    print(f"[YardCat Localhost Bridge] http://{args.host}:{args.port}/v1  --->  {UPSTREAM.rstrip('/')}/v1")
-    uvicorn.run(app, host=args.host, port=args.port)
+    print(f"[YardCat Localhost Bridge] http://{args.host}:{args.port}/v1  --->  {args.upstream.rstrip('/')}/v1", flush=True)
+    srv = ThreadingHTTPServer((args.host, args.port), BridgeHandler)
+    srv.serve_forever()
 
 
 if __name__ == "__main__":
