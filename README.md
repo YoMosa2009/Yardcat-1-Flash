@@ -121,18 +121,20 @@ llama-server \
   -ngl 999 \
   -ot "\.ffn_(gate|up|down)_exps\.=CPU" \
   --moe-cache-fit \
+  -ub 2048 -b 2048 \
   -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on --jinja \
   --host 127.0.0.1 --port 11436
 ```
 
-### 2. Recommended Sampling & Effort Proxy
+### 2. Recommended Sampling & Universal Agent-Harness Proxy
 
-Empirically verified sampling settings (**never use `temperature=0.0` or `repeat_penalty > 1.05` on GLM-5.3 reasoning!**):
-- **`temperature = 0.85`**, **`top_p = 0.95`**, **`min_p = 0.02`**, **`repeat_penalty = 1.0`**
-- Always pass `chat_template_kwargs: {"reasoning_effort": "low"|"high"|"max", "clear_thinking": true}` (otherwise GLM-5.3 defaults silently to `max`), or run our included OpenAI-compatible effort proxy:
+Empirically verified sampling settings (**never use `temperature < 0.6`, `top_k > 0` triple-truncation, or `repeat_penalty > 1.05` on GLM-5.3 reasoning!**):
+- **Coding / Agents (`low` & default):** `temperature = 0.75`, `top_p = 0.95`, `min_p = 0.01`, **`top_k = 0`**, `repeat_penalty = 1.0`
+- **Deep Reasoning (`high`):** `temperature = 0.85`, `top_p = 0.95`, `min_p = 0.02`, **`top_k = 0`**, `repeat_penalty = 1.0`
+- **Always preserve interleaved thinking across tool calls:** Let GLM-5.3's native `clear_thinking: true` handle turn boundaries (do **not** manually strip `reasoning_content` inside active tool loops). Our included universal proxy handles all of this automatically:
 
 ```bash
-GLM53_DEFAULT_EFFORT=low python deploy/glm53_effort_proxy.py --tier full --host 127.0.0.1 --port 11437
+python deploy/glm53_effort_proxy.py --tier full --default-effort low --host 127.0.0.1 --port 11437
 ```
 
 ---
