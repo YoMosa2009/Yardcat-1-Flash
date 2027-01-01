@@ -1,0 +1,120 @@
+{
+  "figure_label": "FIG. 2  ·  COLAB A100 VERIFIED SHOWDOWN  ·  72-TASK FRONTIER + 20-TASK UNSEEN OOD GENERAL WORK",
+  "title": "Head-to-Head: Local Frontier & Unseen OOD General Work",
+  "subtitle": "Unedited Colab A100 results on identical 92-task harness (72 Frontier + 20 Unseen OOD) — zero benchmaxxing",
+  "harness_note": "YardCat AI  ·  github.com/YoMosa2009/yardcat-1  ·  huggingface.co/MalxTech/YardCat-1-Flash-GGUF",
+  "metrics": [
+    {
+      "key": "overall",
+      "label": "72-Task Frontier Overall",
+      "unit": "%"
+    },
+    {
+      "key": "ood_general_work_acc",
+      "label": "20-Task Unseen OOD General Work",
+      "unit": "%"
+    },
+    {
+      "key": "oaa_auc",
+      "label": "OAA Efficiency AUC",
+      "unit": "%"
+    },
+    {
+      "key": "math",
+      "label": "AIME / Math",
+      "unit": "%"
+    },
+    {
+      "key": "stem",
+      "label": "GPQA + MMLU-Pro",
+      "unit": "%"
+    }
+  ],
+  "models": [
+    {
+      "name": "YardCat-1-Flash-288E (UD-Q2_K_XL)",
+      "subtitle": "Native 320.6B/18B · 102 GiB · 647 tok · 0.0% loops",
+      "highlight": true,
+      "size_gb": 102.0,
+      "avg_think_tokens": 647.0,
+      "ood_think_tokens": 9.6,
+      "tok_per_sec": 23.3,
+      "scores": {
+        "overall": 84.72,
+        "ood_general_work_acc": 95.0,
+        "oaa_auc": 68.98,
+        "math": 77.78,
+        "coding": 88.89,
+        "stem": 77.78
+      }
+    },
+    {
+      "name": "Muse-Glimmer-1.5-30B (UD-Q4_K_XL)",
+      "subtitle": "30B MoE · 15.7 GB · 1,686 tok · 1.4% loops",
+      "highlight": false,
+      "size_gb": 15.7,
+      "avg_think_tokens": 1686.3,
+      "ood_think_tokens": 558.9,
+      "tok_per_sec": 50.0,
+      "scores": {
+        "overall": 81.94,
+        "ood_general_work_acc": 95.0,
+        "oaa_auc": 43.98,
+        "math": 77.78,
+        "coding": 83.33,
+        "stem": 72.22
+      }
+    },
+    {
+      "name": "Stock GLM-5.3-Flash (UD-Q2_K_XL)",
+      "subtitle": "Unmodified Base 320.6B/18B · 102 GiB · 721 tok",
+      "highlight": false,
+      "size_gb": 102.0,
+      "avg_think_tokens": 721.1,
+      "ood_think_tokens": 12.4,
+      "tok_per_sec": 23.0,
+      "scores": {
+        "overall": 79.17,
+        "ood_general_work_acc": 80.0,
+        "oaa_auc": 66.67,
+        "math": 55.56,
+        "coding": 88.89,
+        "stem": 77.78
+      }
+    },
+    {
+      "name": "Qwen4-35B-A3B (UD-Q4_K_XL)",
+      "subtitle": "35B/3B MoE · 36.6 GB · 758 tok · 1.4% loops",
+      "highlight": false,
+      "size_gb": 36.6,
+      "avg_think_tokens": 757.5,
+      "ood_think_tokens": 213.4,
+      "tok_per_sec": 76.0,
+      "scores": {
+        "overall": 77.78,
+        "ood_general_work_acc": 95.0,
+        "oaa_auc": 68.06,
+        "math": 61.11,
+        "coding": 88.89,
+        "stem": 66.67
+      }
+    },
+    {
+      "name": "Inkling-2-Mini (UD-Q4_K_XL)",
+      "subtitle": "Dense Local Contender · 17.6 GB · 1,487 tok",
+      "highlight": false,
+      "size_gb": 17.6,
+      "avg_think_tokens": 1486.6,
+      "ood_think_tokens": 401.4,
+      "tok_per_sec": 36.8,
+      "scores": {
+        "overall": 73.61,
+        "ood_general_work_acc": 85.0,
+        "oaa_auc": 47.22,
+        "math": 55.56,
+        "coding": 88.89,
+        "stem": 61.11
+      }
+    }
+  ]
+}

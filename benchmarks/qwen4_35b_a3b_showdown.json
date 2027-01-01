@@ -1,0 +1,35 @@
+{
+  "model_name": "Qwen4-35B-A3B-UD-Q4_K_XL",
+  "frontier_acc": 77.78,
+  "frontier_oaa_auc": 68.06,
+  "frontier_mean_think_tokens": 757.5,
+  "frontier_loop_rate": 1.39,
+  "frontier_by_domain": {
+    "math": {
+      "acc": 61.11,
+      "mean_think_tokens": 1847.7
+    },
+    "code": {
+      "acc": 88.89,
+      "mean_think_tokens": 421.8
+    },
+    "general": {
+      "acc": 66.67,
+      "mean_think_tokens": 749.5
+    },
+    "trivial": {
+      "acc": 94.44,
+      "mean_think_tokens": 11.1
+    }
+  },
+  "ood_general_work_acc": 95.0,
+  "ood_mean_think_tokens": 213.4,
+  "ood_loop_rate": 0.0,
+  "ood_by_category": {
+    "json_tool": 100.0,
+    "instruction_following": 100.0,
+    "debugging": 100.0,
+    "long_context": 80.0
+  },
+  "mean_decode_tok_per_s": 76.04
+}

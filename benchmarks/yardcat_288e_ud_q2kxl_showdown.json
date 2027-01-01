@@ -1,0 +1,35 @@
+{
+  "model_name": "YardCat-1-Flash-288E-UD-Q2_K_XL",
+  "frontier_acc": 84.72,
+  "frontier_oaa_auc": 68.98,
+  "frontier_mean_think_tokens": 647.0,
+  "frontier_loop_rate": 0.0,
+  "frontier_by_domain": {
+    "math": {
+      "acc": 77.78,
+      "mean_think_tokens": 1495.3
+    },
+    "code": {
+      "acc": 88.89,
+      "mean_think_tokens": 180.7
+    },
+    "general": {
+      "acc": 77.78,
+      "mean_think_tokens": 904.9
+    },
+    "trivial": {
+      "acc": 94.44,
+      "mean_think_tokens": 6.9
+    }
+  },
+  "ood_general_work_acc": 95.0,
+  "ood_mean_think_tokens": 9.6,
+  "ood_loop_rate": 0.0,
+  "ood_by_category": {
+    "json_tool": 100.0,
+    "instruction_following": 100.0,
+    "debugging": 80.0,
+    "long_context": 100.0
+  },
+  "mean_decode_tok_per_s": 12.13
+}

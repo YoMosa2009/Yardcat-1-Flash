@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 994" width="1280" height="994" role="img" aria-label="Head-to-Head: Local Frontier &amp; Unseen OOD General Work">
+  <rect width="1280" height="994" fill="#F5F4F0"/>
+  <rect x="0.5" y="0.5" width="1279" height="993" fill="none" stroke="#D8D5CD" stroke-width="1"/>
+  <g stroke="#CFCBC2" stroke-width="1" fill="none">
+    <path d="M24 44 V24 H44 M1256 44 V24 H1236 M24 950 V970 H44 M1256 950 V970 H1236"/>
+    <path d="M600 24 H680 M640 14 V34"/>
+  </g>
+  <g fill="#C8C4BB">
+    <circle cx="1196" cy="40" r="1.3"/><circle cx="1206" cy="40" r="1.3"/><circle cx="1216" cy="40" r="1.3"/><circle cx="1226" cy="40" r="1.3"/>
+    <circle cx="1226" cy="50" r="1.3"/><circle cx="1226" cy="60" r="1.3"/><circle cx="1226" cy="70" r="1.3"/>
+  </g>
+  <g transform="translate(56, 52)">
+    <rect x="0" y="3" width="9" height="9" rx="1.5" fill="#FF3B1F"/>
+    <text x="20" y="12" fill="#5A5955" font-family="'JetBrains Mono','Cascadia Mono','Consolas',monospace" font-size="11.5" font-weight="600" letter-spacing="1.3">FIG. 2  ·  COLAB A100 VERIFIED SHOWDOWN  ·  72-TASK FRONTIER + 20-TASK UNSEEN OOD GENERAL WORK</text>
+    <text x="0" y="50" fill="#111112" font-family="'Inter','Helvetica Neue','Segoe UI',Arial,sans-serif" font-size="32" font-weight="700" letter-spacing="-0.7">Head-to-Head: Local Frontier &amp; Unseen OOD General Work</text>
+    <text x="0" y="76" fill="#5A5955" font-family="'Inter','Helvetica Neue','Segoe UI',Arial,sans-serif" font-size="14">Unedited Colab A100 results on identical 92-task harness (72 Frontier + 20 Unseen OOD) — zero benchmaxxing</text>
+  </g>
+  <line x1="56" y1="140" x2="1224" y2="140" stroke="#D8D5CD" stroke-width="1"/>
+  <g transform="translate(56, 158)">
+    <rect x="0" y="0" width="1168" height="456" fill="#FFFFFF" stroke="#D8D5CD" stroke-width="1"/>
+    <text x="24" y="32" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="16" font-weight="700">A. Primary Evaluation Suites (72-Task Frontier &amp; 20-Task Unseen OOD General Work)</text>
+    <g transform="translate(766, 20)" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">
+      <rect x="0" y="2" width="11" height="9" fill="#FF3B1F"/>
+      <text x="17" y="10" fill="#111112" font-weight="600">YardCat-1-Flash</text>
+      <rect x="148" y="2" width="11" height="9" fill="#A8A59D"/>
+      <text x="165" y="10" fill="#5A5955">Baselines / Contenders</text>
+    </g>
+    <g font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600" fill="#8A8882" letter-spacing="0.6">
+      <text x="24" y="64">MODEL</text>
+      <text x="336" y="64">72-TASK FRONTIER</text>
+      <text x="646" y="64">20-TASK UNSEEN OOD</text>
+      <text x="978" y="64" text-anchor="end">SIZE</text>
+      <text x="1064" y="64" text-anchor="end">THINK TOK</text>
+      <text x="1144" y="64" text-anchor="end">TOK/S</text>
+    </g>
+    <line x1="24" y1="74" x2="1144" y2="74" stroke="#111112" stroke-width="1"/>
+    <g transform="translate(24, 86)">
+      <rect x="0" y="0" width="1120" height="60" fill="#FFFBF9" stroke="#ECE9E2" stroke-width="1"/>
+      <rect x="0" y="0" width="3" height="60" fill="#FF3B1F"/>
+      <text x="14" y="24" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14" font-weight="700">YardCat-1-Flash-288E (UD-Q2_K_XL)</text>
+      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">Native 320.6B/18B · 102 GiB · 647 tok · 0.0% loops</text>
+      <rect x="312" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="312" y="22" width="186.4" height="16" fill="#FF3B1F"/>
+      <text x="542" y="35" fill="#FF3B1F" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">84.7%</text>
+      <rect x="622" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="622" y="22" width="209.0" height="16" fill="#FF3B1F"/>
+      <text x="852" y="35" fill="#FF3B1F" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">95.0%</text>
+      <text x="954" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">102.0 GB</text>
+      <text x="1040" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">647</text>
+      <text x="1116" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">23.3</text>
+    </g>
+    <g transform="translate(24, 154)">
+      <rect x="0" y="0" width="1120" height="60" fill="#FFFFFF" stroke="#ECE9E2" stroke-width="1"/>
+      <text x="14" y="24" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Muse-Glimmer-1.5-30B (UD-Q4_K_XL)</text>
+      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">30B MoE · 15.7 GB · 1,686 tok · 1.4% loops</text>
+      <rect x="312" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="312" y="22" width="180.3" height="16" fill="#A8A59D"/>
+      <text x="542" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">81.9%</text>
+      <rect x="622" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="622" y="22" width="209.0" height="16" fill="#A8A59D"/>
+      <text x="852" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">95.0%</text>
+      <text x="954" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">15.7 GB</text>
+      <text x="1040" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">1686</text>
+      <text x="1116" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">50.0</text>
+    </g>
+    <g transform="translate(24, 222)">
+      <rect x="0" y="0" width="1120" height="60" fill="#FFFFFF" stroke="#ECE9E2" stroke-width="1"/>
+      <text x="14" y="24" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Stock GLM-5.3-Flash (UD-Q2_K_XL)</text>
+      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">Unmodified Base 320.6B/18B · 102 GiB · 721 tok</text>
+      <rect x="312" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="312" y="22" width="174.2" height="16" fill="#A8A59D"/>
+      <text x="542" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">79.2%</text>
+      <rect x="622" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="622" y="22" width="176.0" height="16" fill="#A8A59D"/>
+      <text x="852" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">80.0%</text>
+      <text x="954" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">102.0 GB</text>
+      <text x="1040" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">721</text>
+      <text x="1116" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">23.0</text>
+    </g>
+    <g transform="translate(24, 290)">
+      <rect x="0" y="0" width="1120" height="60" fill="#FFFFFF" stroke="#ECE9E2" stroke-width="1"/>
+      <text x="14" y="24" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Qwen4-35B-A3B (UD-Q4_K_XL)</text>
+      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">35B/3B MoE · 36.6 GB · 758 tok · 1.4% loops</text>
+      <rect x="312" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="312" y="22" width="171.1" height="16" fill="#A8A59D"/>
+      <text x="542" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">77.8%</text>
+      <rect x="622" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="622" y="22" width="209.0" height="16" fill="#A8A59D"/>
+      <text x="852" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">95.0%</text>
+      <text x="954" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">36.6 GB</text>
+      <text x="1040" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">758</text>
+      <text x="1116" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">76.0</text>
+    </g>
+    <g transform="translate(24, 358)">
+      <rect x="0" y="0" width="1120" height="60" fill="#FFFFFF" stroke="#ECE9E2" stroke-width="1"/>
+      <text x="14" y="24" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Inkling-2-Mini (UD-Q4_K_XL)</text>
+      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">Dense Local Contender · 17.6 GB · 1,487 tok</text>
+      <rect x="312" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="312" y="22" width="161.9" height="16" fill="#A8A59D"/>
+      <text x="542" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">73.6%</text>
+      <rect x="622" y="22" width="220" height="16" fill="#F0EEE8"/>
+      <rect x="622" y="22" width="187.0" height="16" fill="#A8A59D"/>
+      <text x="852" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">85.0%</text>
+      <text x="954" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">17.6 GB</text>
+      <text x="1040" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">1487</text>
+      <text x="1116" y="35" text-anchor="end" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="12">36.8</text>
+    </g>
+  </g>
+  <g transform="translate(56, 636)">
+    <g transform="translate(0.0, 0)">
+      <rect x="0" y="0" width="376.0" height="304" fill="#FFFFFF" stroke="#D8D5CD" stroke-width="1"/>
+      <text x="20" y="32" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14.5" font-weight="700">OAA Efficiency AUC</text>
+      <line x1="20" y1="45" x2="356.0" y2="45" stroke="#D8D5CD"/>
+      <text x="20" y="71" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="700">YardCat-1-Flash-288E (UD-Q2_K_XL)</text>
+      <rect x="20" y="77" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="77" width="189.0" height="10" fill="#FF3B1F"/>
+      <text x="356.0" y="86" text-anchor="end" fill="#FF3B1F" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">69.0%</text>
+      <text x="20" y="113" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Muse-Glimmer-1.5-30B (UD-Q4_K_XL)</text>
+      <rect x="20" y="119" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="119" width="120.5" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="128" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">44.0%</text>
+      <text x="20" y="155" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Stock GLM-5.3-Flash (UD-Q2_K_XL)</text>
+      <rect x="20" y="161" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="161" width="182.7" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="170" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">66.7%</text>
+      <text x="20" y="197" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Qwen4-35B-A3B (UD-Q4_K_XL)</text>
+      <rect x="20" y="203" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="203" width="186.5" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="212" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">68.1%</text>
+      <text x="20" y="239" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Inkling-2-Mini (UD-Q4_K_XL)</text>
+      <rect x="20" y="245" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="245" width="129.4" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="254" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">47.2%</text>
+    </g>
+    <g transform="translate(396.0, 0)">
+      <rect x="0" y="0" width="376.0" height="304" fill="#FFFFFF" stroke="#D8D5CD" stroke-width="1"/>
+      <text x="20" y="32" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14.5" font-weight="700">AIME / Math</text>
+      <line x1="20" y1="45" x2="356.0" y2="45" stroke="#D8D5CD"/>
+      <text x="20" y="71" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="700">YardCat-1-Flash-288E (UD-Q2_K_XL)</text>
+      <rect x="20" y="77" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="77" width="213.1" height="10" fill="#FF3B1F"/>
+      <text x="356.0" y="86" text-anchor="end" fill="#FF3B1F" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">77.8%</text>
+      <text x="20" y="113" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Muse-Glimmer-1.5-30B (UD-Q4_K_XL)</text>
+      <rect x="20" y="119" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="119" width="213.1" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="128" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">77.8%</text>
+      <text x="20" y="155" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Stock GLM-5.3-Flash (UD-Q2_K_XL)</text>
+      <rect x="20" y="161" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="161" width="152.2" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="170" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">55.6%</text>
+      <text x="20" y="197" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Qwen4-35B-A3B (UD-Q4_K_XL)</text>
+      <rect x="20" y="203" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="203" width="167.4" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="212" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">61.1%</text>
+      <text x="20" y="239" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Inkling-2-Mini (UD-Q4_K_XL)</text>
+      <rect x="20" y="245" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="245" width="152.2" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="254" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">55.6%</text>
+    </g>
+    <g transform="translate(792.0, 0)">
+      <rect x="0" y="0" width="376.0" height="304" fill="#FFFFFF" stroke="#D8D5CD" stroke-width="1"/>
+      <text x="20" y="32" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14.5" font-weight="700">GPQA + MMLU-Pro</text>
+      <line x1="20" y1="45" x2="356.0" y2="45" stroke="#D8D5CD"/>
+      <text x="20" y="71" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="700">YardCat-1-Flash-288E (UD-Q2_K_XL)</text>
+      <rect x="20" y="77" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="77" width="213.1" height="10" fill="#FF3B1F"/>
+      <text x="356.0" y="86" text-anchor="end" fill="#FF3B1F" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">77.8%</text>
+      <text x="20" y="113" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Muse-Glimmer-1.5-30B (UD-Q4_K_XL)</text>
+      <rect x="20" y="119" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="119" width="197.9" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="128" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">72.2%</text>
+      <text x="20" y="155" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Stock GLM-5.3-Flash (UD-Q2_K_XL)</text>
+      <rect x="20" y="161" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="161" width="213.1" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="170" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">77.8%</text>
+      <text x="20" y="197" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Qwen4-35B-A3B (UD-Q4_K_XL)</text>
+      <rect x="20" y="203" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="203" width="182.7" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="212" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">66.7%</text>
+      <text x="20" y="239" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="500">Inkling-2-Mini (UD-Q4_K_XL)</text>
+      <rect x="20" y="245" width="274.0" height="10" fill="#F0EEE8"/>
+      <rect x="20" y="245" width="167.4" height="10" fill="#6F6D67"/>
+      <text x="356.0" y="254" text-anchor="end" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5" font-weight="600">61.1%</text>
+    </g>
+  </g>
+  <line x1="56" y1="952" x2="1224" y2="952" stroke="#D8D5CD" stroke-width="1"/>
+  <text x="56" y="974" fill="#5A5955" font-family="'JetBrains Mono','Consolas',monospace" font-size="11">YardCat AI  ·  github.com/YoMosa2009/yardcat-1  ·  huggingface.co/MalxTech/YardCat-1-Flash-GGUF</text>
+  <text x="1224" y="974" text-anchor="end" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="11">Weights: MIT  ·  Code: Apache-2.0</text>
+</svg>

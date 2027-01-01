@@ -1,0 +1,35 @@
+{
+  "model_name": "Inkling-2-Mini-UD-Q4_K_XL",
+  "frontier_acc": 73.61,
+  "frontier_oaa_auc": 47.22,
+  "frontier_mean_think_tokens": 1486.6,
+  "frontier_loop_rate": 4.17,
+  "frontier_by_domain": {
+    "math": {
+      "acc": 55.56,
+      "mean_think_tokens": 2263.1
+    },
+    "code": {
+      "acc": 88.89,
+      "mean_think_tokens": 1399.5
+    },
+    "general": {
+      "acc": 61.11,
+      "mean_think_tokens": 2197.3
+    },
+    "trivial": {
+      "acc": 88.89,
+      "mean_think_tokens": 86.3
+    }
+  },
+  "ood_general_work_acc": 85.0,
+  "ood_mean_think_tokens": 401.4,
+  "ood_loop_rate": 0.0,
+  "ood_by_category": {
+    "json_tool": 100.0,
+    "instruction_following": 80.0,
+    "debugging": 60.0,
+    "long_context": 100.0
+  },
+  "mean_decode_tok_per_s": 36.82
+}
