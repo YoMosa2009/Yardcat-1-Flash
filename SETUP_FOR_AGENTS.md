@@ -40,16 +40,19 @@ lsblk -d -o NAME,ROTA,TRAN,SIZE,MODEL
 sysctl hw.memsize && system_profiler SPDisplaysDataType | grep -E "Chipset|VRAM|Total Number"
 ```
 
-### Verified Hardware Profiles (`YardCat-1-Flash-288E-UD-Q2_K_XL`, `102 GiB`)
+### Verified Hardware Profiles (`YardCat-1-Flash-288E-UD-Q2_K_XL`, `101.25 GiB`)
+
+> **Important 16 GB RAM & Speculative Guardrails (Empirically Verified):**
+> 1. **Always pass `--cache-ram 0` on 16 GB RAM systems** — `llama-server` otherwise silently defaults `--cache-ram` to `8,192 MiB`, colliding with the MoE host cache and causing Windows `pagefile.sys` thrashing.
+> 2. **Activate embedded native MTP (`blk.45.nextn.*`) with `--spec-type draft-mtp`** (mainline `llama.cpp` PR `#29928`, `b13077+`): 100% lossless! Cap `--spec-draft-n-max 2` on disk-backed 16 GB RAM rigs (higher `K ≥ 3` triggers Belady LRU cache collapse); use `--spec-type draft-mtp,ngram-mod --spec-draft-n-max 3` on RAM-resident rigs (`64–167 GB RAM`) for **~1.6×–2.3×** faster coding decode!
+> 3. **Use `-cmoe` instead of arbitrary `-ot` regexes** with `--moe-cache-fit` (avoids `llama.cpp` Issue `#35042` OOM bug), keep **native Top-8** (never override to Top-5/6 for coding/math), and keep **`--reasoning-preserve`** (never `--no-reasoning-preserve`).
 
 | Machine Profile | Recommended Flags | Expected Behavior |
 | :--- | :--- | :--- |
-| **12 GB VRAM + 16 GB RAM + NVMe SSD** (Minimum Spec) | `-ngl 999 -ot "\.ffn_(gate\|up\|down)_exps\.=CPU" --moe-cache-fit -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on` | Brainstem (~6.0 GiB) + 128K KV (~1.4 GiB) + ~3 GiB GPU LRU cache in VRAM; ~8–11 GiB Host RAM LRU cache; async Direct-I/O on NVMe. |
-| **24 GB VRAM + 64–128 GB RAM** | Same flags (`--moe-cache-fit` auto-expands GPU LRU to ~15 GiB & pins experts in RAM) | Zero disk reads after warmup! |
-| **80 GB VRAM (A100/H100) + 128 GB+ RAM** | Same flags (`--moe-cache-fit` allocates ~67.7 GiB GPU LRU cache) | Verified `23.3 tok/s` single-stream, `~45 tok/s` across `-np 4`. |
-| **Apple Silicon 128 GB+ Unified Memory** | `-ngl 999 --fit on -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on` | 100% unified-memory resident via Metal. |
-
-> **Important Note on Top-K Expert Routing:** Keep **native Top-8** (default) for full `84.72%` Frontier accuracy. Passing `--override-kv glm5-next.expert_used_count=int:6` boosts decode speed `+11%` to `+22%` (`23.3 → 25.8 tok/s` code, `21.6 → 26.3 tok/s` reasoning), but our 16-task probe measured a real accuracy drop (`62.5%`), so only use Top-6 for casual fast chat — never for hard math/coding.
+| **12 GB VRAM + 16 GB RAM + NVMe SSD** (Minimum Spec) | `LLAMA_MOE_CACHE_DIRECT_IO=1` + `-ngl 999 -cmoe -lm dio --moe-cache-fit --moe-cache-host-mib 8192` *(Win; `11264` Linux)* `--moe-cache-cpu-share 0 --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 -ub 512 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable` | Brainstem (~6.0 GiB) + 128K KV (~1.4 GiB) + GPU LRU in VRAM; 8–11 GiB pinned Host RAM LRU; Direct-I/O NVMe (3.3×–4× faster than `mmap` thrash); zero swap. |
+| **24 GB VRAM + 64 GB RAM + NVMe** | Same with `--moe-cache-host-mib 45056 --moe-cache-cpu-share 0.25 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --cache-ram 4096 -ub 2048 -b 2048` | ~14–15 GiB GPU LRU + ~44 GiB RAM LRU; minimal disk reads. *(128 GB RAM: drop `-lm dio` & `--moe-cache-host-mib` for 0 disk reads!)* |
+| **80 GB VRAM (A100/H100) + 167 GB RAM** | `-ngl 999 -cmoe --moe-cache-fit --moe-cache-mib 52000 --moe-cache-cpu-share 0 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --spec-draft-p-min 0.5 -ub 2048 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 16384 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable -np 2` | 100% RAM+VRAM resident (`0` disk reads); **~38–55+ tok/s** with native MTP + `ngram-mod` (`23–28 tok/s` without MTP). |
+| **Apple Silicon 128 GB+ Unified Memory** | `-ngl 999 --fit on --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable` | 100% unified-memory resident via Metal. |
 
 ---
 
@@ -97,39 +100,47 @@ cmake --build build --config Release -j"$(sysctl -n hw.ncpu)" --target llama-ser
 
 ### 4A. Start `llama-server`
 
-> **VRAM Headroom Tip for AI Coding Harnesses:** Always pass `-ub 2048 -b 2048` (instead of letting `--moe-cache-fit` default to `-ub 8192`) so large 10K–128K system/tool prompts have generous CUDA scratchpad headroom and never OOM.
+> **Ready-to-Run Scripts Included:** You can run `deploy/run_12gb_windows.ps1` (Windows) or `deploy/run_12gb_linux.sh` (Linux) directly, or invoke `llama-server` with the exact verified flags below. On 12 GB VRAM + 16 GB RAM, always pass `-ub 512 -b 2048 --cache-ram 0 -lm dio` + `LLAMA_MOE_CACHE_DIRECT_IO=1` and cap `--spec-draft-n-max 2`.
 
-**Windows (PowerShell):**
+**Windows (PowerShell — 12 GB VRAM + 16 GB RAM + NVMe):**
 ```powershell
+$env:LLAMA_MOE_CACHE_DIRECT_IO = "1"
 .\llama.cpp\build\bin\Release\llama-server.exe `
   -m .\yardcat-1-flash\UD-Q2_K_XL\YardCat-1-Flash-288E-UD-Q2_K_XL-00001-of-00004.gguf `
-  -ngl 999 `
-  -ot "\.ffn_(gate|up|down)_exps\.=CPU" `
-  --moe-cache-fit `
-  -ub 2048 -b 2048 `
-  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on --jinja `
+  -ngl 999 -cmoe -lm dio `
+  --moe-cache-fit --moe-cache-host-mib 8192 --moe-cache-cpu-share 0 `
+  --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 `
+  -ub 512 -b 2048 `
+  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift `
+  --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 `
+  -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable `
+  -np 1 -t 6 -tb 8 `
   --host 127.0.0.1 --port 11436
 ```
 
-**Linux / macOS:**
+**Linux (12 GB VRAM + 16 GB RAM + NVMe):**
 ```bash
-./llama.cpp/build/bin/llama-server \
+LLAMA_MOE_CACHE_DIRECT_IO=1 ./llama.cpp/build/bin/llama-server \
   -m ./yardcat-1-flash/UD-Q2_K_XL/YardCat-1-Flash-288E-UD-Q2_K_XL-00001-of-00004.gguf \
-  -ngl 999 \
-  -ot "\.ffn_(gate|up|down)_exps\.=CPU" \
-  --moe-cache-fit \
-  -ub 2048 -b 2048 \
-  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on --jinja \
+  -ngl 999 -cmoe -lm dio \
+  --moe-cache-fit --moe-cache-host-mib 11264 --moe-cache-cpu-share 0 \
+  --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 \
+  -ub 512 -b 2048 \
+  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift \
+  --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 \
+  -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable \
+  -np 1 -t 6 -tb 8 \
   --host 127.0.0.1 --port 11436
 ```
 
 ### 4B. Start the Universal OpenAI Effort & Agent-Harness Proxy (Strongly Recommended)
 
-`deploy/glm53_effort_proxy.py` makes YardCat-1-Flash 100% drop-in compatible with every AI coding harness (Claude Code, Antigravity, Cursor, Cline, Roo Code, Codex, Open WebUI, Aider) and fixes 4 subtle GLM-5.3-Flash serving pitfalls:
-- **Preserves Interleaved Thinking in Tool Loops:** Does **not** manually strip `reasoning_content` — relies on GLM-5.3's native `clear_thinking=true` Jinja rule (`loop.index0 > ns.last_user_index`) so old turns clear cleanly while the model retains its plan across multi-step tool calls.
-- **Native Effort + High Safety-Net Budget Ceilings:** Uses GLM-5.3's native `reasoning_effort` (`low` / `high` / `max`) with generous sampler-level `reasoning_budget_tokens` safety ceilings (`1,536` / `3,072` / uncapped) so complex coding prompts are never chopped mid-thought.
-- **Verified Sampling (`top_k=0` disabled):** Avoids triple-truncating GLM-5.3's 154K vocab and automatically lifts brittle harness `temperature < 0.6` (e.g., `0.0`) to `0.70` while enforcing `repeat_penalty=1.0`.
-- **Clean System/Developer Merging & Normalization:** Merges leading `system`/`developer` blocks cleanly (avoiding mid-thread `<|system|>` tags), maps `max_completion_tokens` -> `max_tokens`, flattens text-only multipart arrays, normalizes `tool_calls` JSON args, adds CORS, and supports full SSE streaming.
+`deploy/glm53_effort_proxy.py` makes YardCat-1-Flash 100% drop-in compatible with every AI coding harness (Claude Code, Antigravity, Cursor, Cline, Roo Code, Codex, Open WebUI, Aider) and implements all 5 empirically verified GLM-5.3 fixes:
+- **Server-Side LRU `reasoning_content` Cache & Transparent Re-Injection:** Standard OpenAI harnesses strip `reasoning_content` on Turn `t+1`, causing tool-loop amnesia and breaking KDA/KV prefix caching. The proxy caches `reasoning_content` on both JSON & SSE responses and transparently re-injects it on follow-up turns!
+- **Deterministic Zero-TTFT Empty-Content & Leaked-`<tool_call>` Recovery:** Prevents rare empty `content: ""` replies when YardCat's Anti-Overthinking RL skips `</think>` on simple direct-JSON prompts (works for both JSON and SSE streaming with zero latency penalty).
+- **Mid-Thread `developer`/`system` Hygiene:** Folds mid-thread reminders cleanly into the preceding `tool` observation (or preserves `system`) instead of rewriting to `user`, preventing GLM-5.3's `ns.last_user_index` from wiping interleaved thinking.
+- **Smart Preserved Thinking (`clear_thinking=False` with `tools`) + Template Crash Guards:** Defaults to Z.AI's native Preserved Thinking when tools are active (always respecting caller overrides), unconditionally coerces `content: None -> ""`, validates `tool_calls.function.arguments` as JSON objects, deduplicates `tool_call_id`s, and maps Anthropic `thinking.budget_tokens`.
+- **Verified Sweet-Spot Sampling (`top_k=0`, `top_p=0.95`, `min_p=0.01`, `repeat_penalty=1.0`):** Lifts brittle harness `temperature < 0.60` (e.g. `0.0`) to `0.65` (tools/JSON) or `0.70` (chat) and pairs native effort modes with generous safety-net `reasoning_budget_tokens` ceilings.
 
 ```bash
 pip install fastapi uvicorn httpx
@@ -140,12 +151,12 @@ python deploy/glm53_effort_proxy.py --tier full --default-effort low --host 127.
 
 Point any OpenAI-compatible client at **`http://127.0.0.1:11437/v1`** and pick your mode:
 
-| Model ID | Safety Thinking Cap | Verified Sampling (`top_k=0`, `repeat_penalty=1.0`) | Best For |
-| :--- | :---: | :--- | :--- |
-| **`yardcat-1-flash-low`** *(or `yardcat-1-flash`)* | **`1,536` tokens** | `temp=0.75, top_p=0.95, min_p=0.01` | Everyday coding harnesses & multi-step agents *(recommended default)* |
-| **`yardcat-1-flash-high`** | **`3,072` tokens** | `temp=0.85, top_p=0.95, min_p=0.02` | Hard debugging, architecture & STEM |
-| **`yardcat-1-flash-max`** | **Uncapped (`-1`)** | `temp=0.95, top_p=0.95, min_p=0.01` | Competition math & hardest reasoning |
-| **`yardcat-1-flash-instant`** *(opt-in only)* | **`0` tokens** | `temp=0.70, top_p=0.95, min_p=0.01` | Fast one-shot chat only *(not recommended for complex agents)* |
+| Model ID | Safety Thinking Cap | Verified Sampling (`top_k=0`, `repeat_penalty=1.0`) | `clear_thinking` Default | Best For |
+| :--- | :---: | :--- | :---: | :--- |
+| **`yardcat-1-flash-low`** *(or `yardcat-1-flash`)* | **`2,048`** *(tools)* / **`1,536`** *(chat)* | `temp=0.70, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Everyday coding harnesses & multi-step agents *(recommended default)* |
+| **`yardcat-1-flash-high`** | **`4,096` tokens** | `temp=0.80, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Hard debugging, architecture & STEM |
+| **`yardcat-1-flash-max`** | **Uncapped (`-1`)** | `temp=0.90, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Competition math & hardest reasoning |
+| **`yardcat-1-flash-instant`** *(opt-in only)* | **`0` tokens** | `temp=0.65, top_p=0.95, min_p=0.01` | `true` | Fast one-shot chat only *(not recommended for complex agents)* |
 
 *(You can override any request's cap directly by passing `"reasoning_budget_tokens": 512` in the OpenAI request body.)*
 

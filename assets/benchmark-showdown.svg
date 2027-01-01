@@ -52,7 +52,7 @@
     <g transform="translate(24, 154)">
       <rect x="0" y="0" width="1120" height="60" fill="#FFFFFF" stroke="#ECE9E2" stroke-width="1"/>
       <text x="14" y="24" fill="#111112" font-family="'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Muse-Glimmer-1.5-30B (UD-Q4_K_XL)</text>
-      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">30B MoE · 15.7 GB · 1,686 tok · 1.4% loops</text>
+      <text x="14" y="44" fill="#8A8882" font-family="'JetBrains Mono','Consolas',monospace" font-size="10.5">29.6B Dense VLM · 15.7 GB · 1,686 tok · 1.4% loops</text>
       <rect x="312" y="22" width="220" height="16" fill="#F0EEE8"/>
       <rect x="312" y="22" width="180.3" height="16" fill="#A8A59D"/>
       <text x="542" y="35" fill="#111112" font-family="'JetBrains Mono','Consolas',monospace" font-size="12.5" font-weight="700">81.9%</text>

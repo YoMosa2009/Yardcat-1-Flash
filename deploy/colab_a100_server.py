@@ -111,7 +111,7 @@ def main() -> None:
             raise RuntimeError("HF download failed:\n" + open("/content/dl.log").read()[-1500:])
         log("HF GGUF download complete!")
 
-    log("STEP 3/5: Launching OOM-proof A100 llama-server (--moe-cache-mib 56000 -ub 2048 -b 2048, 128K KV)...")
+    log("STEP 3/5: Launching OOM-proof A100 llama-server (native draft-mtp,ngram-mod + 52 GiB GPU cache + 128K KV)...")
     kill_matching(("llama-server", "glm53_effort_proxy", "cloudflared"))
     for _ in range(20):
         used = int(
@@ -127,13 +127,14 @@ def main() -> None:
     llama_cmd = [
         "/content/llama.cpp/build/bin/llama-server",
         "-m", gguf_path,
-        "-ngl", "999",
-        "-ot", r"\.ffn_(gate|up|down)_exps\.=CPU",
-        "--moe-cache-fit",
-        "--moe-cache-mib", "56000",
+        "-ngl", "999", "-cmoe",
+        "--moe-cache-fit", "--moe-cache-mib", "52000", "--moe-cache-cpu-share", "0",
+        "--spec-type", "draft-mtp,ngram-mod", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.5",
         "-ub", "2048", "-b", "2048",
-        "-c", "131072", "-ctk", "q8_0", "-ctv", "q8_0", "--kv-unified",
-        "-fa", "on", "--jinja", "-np", "2", "-t", "10",
+        "-c", "131072", "-ctk", "q8_0", "-ctv", "q8_0", "--kv-unified", "--no-context-shift",
+        "--cache-ram", "16384", "--cache-reuse", "256", "--cache-reuse-hybrid", "-sps", "0.5",
+        "-fa", "on", "--jinja", "--reasoning-format", "auto", "--reasoning-preserve", "--reasoning-budget-enable",
+        "-np", "2", "-t", "10", "-tb", "10",
         "--host", "127.0.0.1", "--port", "11436",
     ]
     subprocess.Popen(llama_cmd, stdout=open("/content/llama_server.log", "w"), stderr=subprocess.STDOUT)

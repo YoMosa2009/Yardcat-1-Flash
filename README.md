@@ -116,22 +116,26 @@ Download the 4-shard Flagship release directly from **[`huggingface.co/MalxTech/
 ### 1. Launch `llama-server` (Latest Mainline `llama.cpp` with `--moe-cache-fit`)
 
 ```bash
-llama-server \
+# Minimum Spec (12 GB VRAM + 16 GB RAM + NVMe — use --moe-cache-host-mib 8192 on Windows, 11264 on Linux)
+LLAMA_MOE_CACHE_DIRECT_IO=1 llama-server \
   -m UD-Q2_K_XL/YardCat-1-Flash-288E-UD-Q2_K_XL-00001-of-00004.gguf \
-  -ngl 999 \
-  -ot "\.ffn_(gate|up|down)_exps\.=CPU" \
-  --moe-cache-fit \
-  -ub 2048 -b 2048 \
-  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified -fa on --jinja \
+  -ngl 999 -cmoe -lm dio \
+  --moe-cache-fit --moe-cache-host-mib 8192 --moe-cache-cpu-share 0 \
+  --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 \
+  -ub 512 -b 2048 \
+  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift \
+  --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 \
+  -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable \
+  -np 1 -t 6 -tb 8 \
   --host 127.0.0.1 --port 11436
 ```
 
 ### 2. Recommended Sampling & Universal Agent-Harness Proxy
 
-Empirically verified sampling settings (**never use `temperature < 0.6`, `top_k > 0` triple-truncation, or `repeat_penalty > 1.05` on GLM-5.3 reasoning!**):
-- **Coding / Agents (`low` & default):** `temperature = 0.75`, `top_p = 0.95`, `min_p = 0.01`, **`top_k = 0`**, `repeat_penalty = 1.0`
-- **Deep Reasoning (`high`):** `temperature = 0.85`, `top_p = 0.95`, `min_p = 0.02`, **`top_k = 0`**, `repeat_penalty = 1.0`
-- **Always preserve interleaved thinking across tool calls:** Let GLM-5.3's native `clear_thinking: true` handle turn boundaries (do **not** manually strip `reasoning_content` inside active tool loops). Our included universal proxy handles all of this automatically:
+Empirically verified sampling settings (**never use `temperature < 0.60`, `top_k > 0` triple-truncation, or `repeat_penalty > 1.05` on GLM-5.3 reasoning!**):
+- **Coding / Agents (`low` + `tools`, default):** `temperature = 0.70`, `top_p = 0.95`, `min_p = 0.01`, **`top_k = 0`**, `repeat_penalty = 1.0`, `clear_thinking = false` (Preserved Thinking)
+- **Deep Reasoning (`high`):** `temperature = 0.80`, `top_p = 0.95`, `min_p = 0.01`, **`top_k = 0`**, `repeat_penalty = 1.0`
+- **Use our universal proxy** (adds server-side LRU `reasoning_content` re-injection for OpenAI harnesses that strip thoughts, zero-TTFT empty-content & leaked-`<tool_call>` recovery, and clean `developer`/`tool` normalization):
 
 ```bash
 python deploy/glm53_effort_proxy.py --tier full --default-effort low --host 127.0.0.1 --port 11437
