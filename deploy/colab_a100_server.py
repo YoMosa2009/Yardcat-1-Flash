@@ -239,7 +239,7 @@ def main() -> None:
     req = urllib.request.Request(
         "http://127.0.0.1:11437/v1/chat/completions",
         data=json.dumps({
-            "model": "yardcat-1-flash-low",
+            "model": "yardcat-1-flash",
             "messages": [{"role": "user", "content": "What is 17 * 23? Answer with just the number."}],
             "max_tokens": 128,
         }).encode(),
@@ -265,7 +265,7 @@ def main() -> None:
     print("YARDCAT-1-FLASH A100 OPENAI-COMPATIBLE SERVER IS LIVE!")
     print(f"  Direct HTTPS URL : {public_url}/v1")
     print(f"  API Key          : {API_KEY}")
-    print("  Model IDs        : yardcat-1-flash-low | yardcat-1-flash-high | yardcat-1-flash-3d | yardcat-1-flash-max")
+    print("  Model ID         : yardcat-1-flash  (all-in-one auto-adaptive effort, sampling & 3D critic)")
     print(f"  Smoke Test       : {ans!r} ({info['decode_tok_s']} tok/s in {info['elapsed_s']}s)")
     print("-" * 76)
     print("Optional localhost bridge on your Windows/Mac/Linux laptop:")

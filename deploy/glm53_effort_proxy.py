@@ -72,7 +72,7 @@ DEFAULT_MODE = os.environ.get("GLM53_DEFAULT_EFFORT", "low").lower()
 ACTIVE_TIER = os.environ.get("YARDCAT_TIER", "full").lower()
 API_KEY = os.environ.get("YARDCAT_API_KEY", "").strip()
 AUTO_3D_ROUTING = os.environ.get("YARDCAT_AUTO_3D_ROUTING", "1").strip() != "0"
-VERIFY_3D = os.environ.get("YARDCAT_VERIFY_3D", "0").strip() == "1"
+VERIFY_3D = os.environ.get("YARDCAT_VERIFY_3D", "1").strip() != "0"
 
 BUDGET_MSG = "\nI have finished analyzing the requirements. Let me now provide the complete, accurate response.\n"
 
@@ -552,15 +552,11 @@ async def list_models(request: Request) -> JSONResponse:
     if not _is_authorized(request):
         return _openai_error(401, "Invalid or missing API key", "authentication_error")
     now = int(time.time())
+    # Single clean all-in-one model ID — proxy auto-adapts effort, sampling & 3D verification per prompt!
     return JSONResponse({
         "object": "list",
         "data": [
-            {"id": "yardcat-1-flash-low",     "object": "model", "created": now, "owned_by": "yardcat-ai"},
-            {"id": "yardcat-1-flash-high",    "object": "model", "created": now, "owned_by": "yardcat-ai"},
-            {"id": "yardcat-1-flash-max",     "object": "model", "created": now, "owned_by": "yardcat-ai"},
-            {"id": "yardcat-1-flash-3d",      "object": "model", "created": now, "owned_by": "yardcat-ai"},
-            {"id": "yardcat-1-flash",         "object": "model", "created": now, "owned_by": "yardcat-ai"},
-            {"id": "yardcat-1-flash-instant", "object": "model", "created": now, "owned_by": "yardcat-ai"},
+            {"id": "yardcat-1-flash", "object": "model", "created": now, "owned_by": "yardcat-ai"},
         ],
     })
 
@@ -812,14 +808,15 @@ def main() -> None:
     p.add_argument("--tier", choices=("full", "balanced"), default=ACTIVE_TIER)
     p.add_argument("--default-effort", choices=("instant", "low", "high", "max"), default=DEFAULT_MODE)
     p.add_argument("--api-key", default=API_KEY, help="Optional Bearer / x-api-key required for remote access")
-    p.add_argument("--verify-3d", action="store_true", default=VERIFY_3D, help="Enable 5-dialect 3D geometry critic + 1-turn self-repair on non-streaming 3D prompts")
-    p.add_argument("--no-auto-3d-routing", action="store_true", help="Disable automatic 3D/spatial prompt routing & Anchor-Graph scaffold")
+    p.add_argument("--no-verify-3d", action="store_true", help="Disable automatic 5-dialect 3D geometry critic + 1-turn self-repair")
+    p.add_argument("--verify-3d", action="store_true", default=VERIFY_3D, help="(Enabled by default) Enable 5-dialect 3D geometry critic + 1-turn self-repair")
+    p.add_argument("--no-auto-3d-routing", action="store_true", help="Disable automatic prompt-intent routing & 3D Anchor-Graph scaffold")
     args = p.parse_args()
     UPSTREAM = args.upstream
     ACTIVE_TIER = args.tier
     DEFAULT_MODE = args.default_effort
     API_KEY = args.api_key.strip()
-    VERIFY_3D = bool(args.verify_3d)
+    VERIFY_3D = False if args.no_verify_3d else bool(args.verify_3d)
     AUTO_3D_ROUTING = not bool(args.no_auto_3d_routing)
     uvicorn.run(app, host=args.host, port=args.port)
 

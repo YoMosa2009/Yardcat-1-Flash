@@ -15,7 +15,7 @@ Execute these steps in order without guessing hardware specs:
 2. **Download Verified Flagship Weights:** Download all 4 shards of `UD-Q2_K_XL/YardCat-1-Flash-288E-UD-Q2_K_XL-0000{1..4}-of-00004.gguf` (`102 GiB` total) from `https://huggingface.co/MalxTech/YardCat-1-Flash-GGUF`.
 3. **Build Latest Mainline `llama.cpp`:** Must include `glm5-next` (PR #27773+) and `--moe-cache-fit` (PR #29887 / #30966+).
 4. **Launch `llama-server` + `deploy/glm53_effort_proxy.py`:** Pin all non-routed brainstem tensors (~6.0 GiB) + 128K `q8_0` KV cache (~1.4 GiB) to VRAM, offload routed experts via `-ot "\.ffn_(gate|up|down)_exps\.=CPU"`, and enable `--moe-cache-fit` (automatically sizes GPU + Host RAM LRU expert caches and async Direct-I/O for your exact hardware!).
-5. **Run the Smoke Test** (Step 5) and report the live OpenAI-compatible endpoint (`http://127.0.0.1:11437/v1`), verified `low`/`high`/`max` effort routing, and measured `tok/s`.
+5. **Run the Smoke Test** (Step 5) and report the live OpenAI-compatible endpoint (`http://127.0.0.1:11437/v1`), single all-in-one model ID (`yardcat-1-flash`), and measured `tok/s`.
 
 ---
 
@@ -136,34 +136,24 @@ LLAMA_MOE_CACHE_DIRECT_IO=1 ./llama.cpp/build/bin/llama-server \
 
 *(Need full 128K context? Pass `-c 131072` — or `-ContextSize 131072` / `CTX_SIZE=131072` in the launcher scripts. Optional zero-retrain brainstem calibration: pass `--lora <path-to-residual-brainstem.gguf>` via `deploy/layer_selective_lora_calibrator.py`, which runs 100% in GPU VRAM with zero speed loss.)*
 
-### 4B. Start the Universal OpenAI Effort & Agent-Harness Proxy (Strongly Recommended)
+### 4B. Start the All-in-One OpenAI Proxy (Strongly Recommended)
 
-`deploy/glm53_effort_proxy.py` makes YardCat-1-Flash 100% drop-in compatible with every AI coding harness (Claude Code, Antigravity, Cursor, Cline, Roo Code, Codex, Open WebUI, Aider) and implements all 5 empirically verified GLM-5.3 fixes:
-- **Server-Side LRU `reasoning_content` Cache & Transparent Re-Injection:** Standard OpenAI harnesses strip `reasoning_content` on Turn `t+1`, causing tool-loop amnesia and breaking KDA/KV prefix caching. The proxy caches `reasoning_content` on both JSON & SSE responses and transparently re-injects it on follow-up turns!
-- **Deterministic Zero-TTFT Empty-Content & Leaked-`<tool_call>` Recovery:** Prevents rare empty `content: ""` replies when YardCat's Anti-Overthinking RL skips `</think>` on simple direct-JSON prompts (works for both JSON and SSE streaming with zero latency penalty).
-- **Mid-Thread `developer`/`system` Hygiene:** Folds mid-thread reminders cleanly into the preceding `tool` observation (or preserves `system`) instead of rewriting to `user`, preventing GLM-5.3's `ns.last_user_index` from wiping interleaved thinking.
-- **Smart Preserved Thinking (`clear_thinking=False` with `tools`) + Template Crash Guards:** Defaults to Z.AI's native Preserved Thinking when tools are active (always respecting caller overrides), unconditionally coerces `content: None -> ""`, validates `tool_calls.function.arguments` as JSON objects, deduplicates `tool_call_id`s, and maps Anthropic `thinking.budget_tokens`.
-- **Verified Sweet-Spot Sampling (`top_k=0`, `top_p=0.95`, `min_p=0.01`, `repeat_penalty=1.0`, plus `top_n_sigma=1.45–1.50` & code-safe `DRY` on `high`/`max`/`3d`):** Lifts brittle harness `temperature < 0.60` (e.g. `0.0`) to `0.65` (tools/JSON) or `0.70` (chat), prunes noisy high-temp logit tails with temperature-invariant pre-softmax `Top-nσ`, and pairs native effort modes with generous safety-net `reasoning_budget_tokens` ceilings.
-- **Zero-Retrain 3D/Spatial Auto-Routing + 5-Dialect Geometric Critic (`deploy/spatial_3d_critic.py` + `deploy/spatial_ttc_proxy_upgrade.py`):** Automatically detects Three.js, Blender `bpy`, OpenSCAD, Roblox Luau, OBJ, and GLSL-SDF prompts (`< 0.1 ms`), elevates thinking budget (`>= 4096`) to prevent Anti-Overthinking under-budgeting, injects a dialect-exact **Parametric Anchor-Graph Protocol** (preventing KDA state erasure & coordinate-axis bugs), and — when using **`yardcat-1-flash-3d`** or `--verify-3d` on non-streaming requests — runs a `5.7 ms` CPU geometric audit + automatic 1-turn prefix-cached coordinate repair (`x_yardcat_3d_verification`).
+`deploy/glm53_effort_proxy.py` exposes **one single intelligent model ID — `yardcat-1-flash`** — that works out of the box with every AI coding harness (Claude Code, Antigravity, Cursor, Cline, Roo Code, Codex, Open WebUI, Aider) and handles all GLM-5.3 reliability, sampling, effort, and 3D spatial verification automatically behind the scenes:
+- **Automatic All-in-One Routing:** Simple prompts stay fast & concise, hard coding/math/STEM prompts automatically get deeper reasoning + temperature-invariant `Top-nσ` & code-safe `DRY`, and 3D modeling prompts (Three.js, Blender `bpy`, OpenSCAD, Roblox Luau, OBJ) automatically activate the Parametric Anchor-Graph protocol + `5.7 ms` 5-dialect 3D Geometry Critic & 1-turn self-repair.
+- **Full Harness Compatibility:** Server-side LRU `reasoning_content` caching & re-injection (fixes tool-loop amnesia & preserves KDA/KV prefix hits), zero-TTFT empty-content & leaked-`<tool_call>` recovery, mid-thread `developer` hygiene, and Preserved Thinking with tools.
 
 ```bash
 pip install fastapi uvicorn httpx
-python deploy/glm53_effort_proxy.py --tier full --default-effort low --verify-3d --host 127.0.0.1 --port 11437
+python deploy/glm53_effort_proxy.py --host 127.0.0.1 --port 11437
 ```
 
-*(Pass `--api-key yc-your-secret` if exposing over a tunnel; omit for passwordless local `127.0.0.1` access. Pass `--no-auto-3d-routing` to disable automatic 3D scaffolding.)*
+*(Pass `--api-key yc-your-secret` if exposing over a tunnel; omit for passwordless local `127.0.0.1` access.)*
 
-Point any OpenAI-compatible client at **`http://127.0.0.1:11437/v1`** and pick your mode:
+Point any OpenAI-compatible client at:
+- **Base URL:** `http://127.0.0.1:11437/v1`
+- **Model ID:** **`yardcat-1-flash`**
 
-| Model ID | Safety Thinking Cap | Verified Sampling (`top_k=0`, `repeat_penalty=1.0`) | `clear_thinking` Default | Best For |
-| :--- | :---: | :--- | :---: | :--- |
-| **`yardcat-1-flash-low`** *(or `yardcat-1-flash`)* | **`2,048`** *(tools)* / **`1,536`** *(chat)* | `temp=0.70, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Everyday coding harnesses & multi-step agents *(recommended default)* |
-| **`yardcat-1-flash-high`** | **`4,096` tokens** | `temp=0.80, top_p=0.95, min_p=0.01, top_n_sigma=1.50, dry=0.50` | `false` *(tools)* / `true` *(chat)* | Hard debugging, architecture & STEM |
-| **`yardcat-1-flash-3d`** | **`4,096` tokens** | `temp=0.68, top_p=0.95, min_p=0.01, top_n_sigma=1.45, dry=0.55` | **`false`** | 3D modeling (Three.js, Blender `bpy`, OpenSCAD, Roblox Luau, OBJ) w/ Anchor-Graph + `5.7 ms` 3D Critic & 1-turn repair |
-| **`yardcat-1-flash-max`** | **Uncapped (`-1`)** | `temp=0.90, top_p=0.95, min_p=0.01, top_n_sigma=1.50, dry=0.50` | `false` *(tools)* / `true` *(chat)* | Competition math & hardest reasoning |
-| **`yardcat-1-flash-instant`** *(opt-in only)* | **`0` tokens** | `temp=0.65, top_p=0.95, min_p=0.01` | `true` | Fast one-shot chat only *(not recommended for complex agents)* |
-
-*(You can override any request's cap directly by passing `"reasoning_budget_tokens": 512` in the OpenAI request body.)*
+*(Advanced: if a harness explicitly sends the standard OpenAI `"reasoning_effort": "low" | "medium" | "high"` parameter or `"reasoning_budget_tokens"`, the proxy honors it automatically — no extra model IDs needed!)*
 
 ---
 
@@ -173,12 +163,8 @@ Point any OpenAI-compatible client at **`http://127.0.0.1:11437/v1`** and pick y
 curl -s http://127.0.0.1:11437/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "yardcat-1-flash-low",
+    "model": "yardcat-1-flash",
     "messages": [{"role": "user", "content": "What is 17 * 23? Answer with just the number."}],
-    "temperature": 0.85,
-    "top_p": 0.95,
-    "min_p": 0.02,
-    "repeat_penalty": 1.0,
     "max_tokens": 256
   }'
 ```
