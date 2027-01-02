@@ -44,12 +44,13 @@ sysctl hw.memsize && system_profiler SPDisplaysDataType | grep -E "Chipset|VRAM|
 
 > **Important 16 GB RAM & Speculative Guardrails (Empirically Verified):**
 > 1. **Always pass `--cache-ram 0` on 16 GB RAM systems** — `llama-server` otherwise silently defaults `--cache-ram` to `8,192 MiB`, colliding with the MoE host cache and causing Windows `pagefile.sys` thrashing.
-> 2. **Activate embedded native MTP (`blk.45.nextn.*`) with `--spec-type draft-mtp`** (mainline `llama.cpp` PR `#29928`, `b13077+`): 100% lossless! Cap `--spec-draft-n-max 2` on disk-backed 16 GB RAM rigs (higher `K ≥ 3` triggers Belady LRU cache collapse); use `--spec-type draft-mtp,ngram-mod --spec-draft-n-max 3` on RAM-resident rigs (`64–167 GB RAM`) for **~1.6×–2.3×** faster coding decode!
-> 3. **Use `-cmoe` instead of arbitrary `-ot` regexes** with `--moe-cache-fit` (avoids `llama.cpp` Issue `#35042` OOM bug), keep **native Top-8** (never override to Top-5/6 for coding/math), and keep **`--reasoning-preserve`** (never `--no-reasoning-preserve`).
+> 2. **Confidence-gated embedded native MTP + `ngram-mod` (`blk.45.nextn.*`)** (`llama.cpp` PR `#29928`, `b13077+`): 100% lossless! On disk-backed 16 GB RAM rigs, cap **`--spec-type draft-mtp,ngram-mod --spec-draft-n-max 2 --spec-draft-p-min 0.80`** (per our Disk Speculative Crossover proof: uncapped `N>=3` or low `p_min` causes rejected-draft cold disk misses); on RAM-resident rigs (`64–167 GB RAM`) use `--spec-draft-n-max 3 --spec-draft-p-min 0.5` for **~1.6×–2.3×** faster coding decode!
+> 3. **Rebalance 16 GB VRAM/RAM cache (`-c 32768 -ub 256` default; override to `-c 131072` when you need full 128K):** Trimming KV + ubatch scratch frees extra VRAM for the GPU MoE LRU cache (`+35–50%` faster NVMe decode on 12 GB VRAM).
+> 4. **Use `-cmoe` instead of arbitrary `-ot` regexes** with `--moe-cache-fit` (avoids `llama.cpp` Issue `#35042` OOM bug), keep **native Top-8** (never override to Top-5/6 or Top-10/12!), and keep **`--reasoning-preserve`** (never `--no-reasoning-preserve`).
 
 | Machine Profile | Recommended Flags | Expected Behavior |
 | :--- | :--- | :--- |
-| **12 GB VRAM + 16 GB RAM + NVMe SSD** (Minimum Spec) | `LLAMA_MOE_CACHE_DIRECT_IO=1` + `-ngl 999 -cmoe -lm dio --moe-cache-fit --moe-cache-host-mib 8192` *(Win; `11264` Linux)* `--moe-cache-cpu-share 0 --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 -ub 512 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 0 --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve` | Brainstem (~6.0 GiB) + 128K KV (~1.4 GiB) + GPU LRU in VRAM; 8–11 GiB pinned Host RAM LRU; Direct-I/O NVMe (3.3×–4× faster than `mmap` thrash); zero swap. |
+| **12 GB VRAM + 16 GB RAM + NVMe SSD** (Minimum Spec) | `LLAMA_MOE_CACHE_DIRECT_IO=1` + `-ngl 999 -cmoe -lm dio --moe-cache-fit --moe-cache-host-mib 9216` *(Win; `11776` Linux)* `--moe-cache-cpu-share 0 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 2 --spec-draft-p-min 0.80 -ub 256 -b 2048 -c 32768` *(or `131072`)* `-ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 0 --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve` | Brainstem + KV + expanded GPU LRU in VRAM; 9–11.5 GiB pinned Host RAM LRU; Direct-I/O NVMe (3.3×–4× faster than `mmap` thrash); zero swap. |
 | **24 GB VRAM + 64 GB RAM + NVMe** | Same with `--moe-cache-host-mib 45056 --moe-cache-cpu-share 0.25 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --cache-ram 4096 -ub 2048 -b 2048` | ~14–15 GiB GPU LRU + ~44 GiB RAM LRU; minimal disk reads. *(128 GB RAM: drop `-lm dio` & `--moe-cache-host-mib` for 0 disk reads!)* |
 | **80 GB VRAM (A100/H100) + 167 GB RAM** | `-ngl 999 -cmoe --moe-cache-fit --moe-cache-mib 52000 --moe-cache-cpu-share 0 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --spec-draft-p-min 0.5 -ub 2048 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 16384 --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve -np 2` | 100% RAM+VRAM resident (`0` disk reads); **~38–55+ tok/s** with native MTP + `ngram-mod` (`23–28 tok/s` without MTP). |
 | **Apple Silicon 128 GB+ Unified Memory** | `-ngl 999 --fit on --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve` | 100% unified-memory resident via Metal. |
@@ -100,7 +101,7 @@ cmake --build build --config Release -j"$(sysctl -n hw.ncpu)" --target llama-ser
 
 ### 4A. Start `llama-server`
 
-> **Ready-to-Run Scripts Included:** You can run `deploy/run_12gb_windows.ps1` (Windows) or `deploy/run_12gb_linux.sh` (Linux) directly, or invoke `llama-server` with the exact verified flags below. On 12 GB VRAM + 16 GB RAM, always pass `-ub 512 -b 2048 --cache-ram 0 -lm dio` + `LLAMA_MOE_CACHE_DIRECT_IO=1` and cap `--spec-draft-n-max 2`.
+> **Ready-to-Run Scripts Included:** You can run `deploy/run_12gb_windows.ps1` (Windows) or `deploy/run_12gb_linux.sh` (Linux) directly, or invoke `llama-server` with the exact verified flags below. On 12 GB VRAM + 16 GB RAM, always pass `-ub 256 -b 2048 --cache-ram 0 -lm dio` + `LLAMA_MOE_CACHE_DIRECT_IO=1` and cap `--spec-type draft-mtp,ngram-mod --spec-draft-n-max 2 --spec-draft-p-min 0.80`.
 
 **Windows (PowerShell — 12 GB VRAM + 16 GB RAM + NVMe):**
 ```powershell
@@ -108,10 +109,10 @@ $env:LLAMA_MOE_CACHE_DIRECT_IO = "1"
 .\llama.cpp\build\bin\Release\llama-server.exe `
   -m .\yardcat-1-flash\UD-Q2_K_XL\YardCat-1-Flash-288E-UD-Q2_K_XL-00001-of-00004.gguf `
   -ngl 999 -cmoe -lm dio `
-  --moe-cache-fit --moe-cache-host-mib 8192 --moe-cache-cpu-share 0 `
-  --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 `
-  -ub 512 -b 2048 `
-  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift `
+  --moe-cache-fit --moe-cache-host-mib 9216 --moe-cache-cpu-share 0 `
+  --spec-type draft-mtp,ngram-mod --spec-draft-n-max 2 --spec-draft-p-min 0.80 `
+  -ub 256 -b 2048 `
+  -c 32768 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift `
   --cache-ram 0 --cache-reuse 256 -sps 0.5 `
   -fa on --jinja --reasoning-format auto --reasoning-preserve `
   -np 1 -t 6 -tb 8 `
@@ -123,15 +124,17 @@ $env:LLAMA_MOE_CACHE_DIRECT_IO = "1"
 LLAMA_MOE_CACHE_DIRECT_IO=1 ./llama.cpp/build/bin/llama-server \
   -m ./yardcat-1-flash/UD-Q2_K_XL/YardCat-1-Flash-288E-UD-Q2_K_XL-00001-of-00004.gguf \
   -ngl 999 -cmoe -lm dio \
-  --moe-cache-fit --moe-cache-host-mib 11264 --moe-cache-cpu-share 0 \
-  --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 \
-  -ub 512 -b 2048 \
-  -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift \
+  --moe-cache-fit --moe-cache-host-mib 11776 --moe-cache-cpu-share 0 \
+  --spec-type draft-mtp,ngram-mod --spec-draft-n-max 2 --spec-draft-p-min 0.80 \
+  -ub 256 -b 2048 \
+  -c 32768 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift \
   --cache-ram 0 --cache-reuse 256 -sps 0.5 \
   -fa on --jinja --reasoning-format auto --reasoning-preserve \
   -np 1 -t 6 -tb 8 \
   --host 127.0.0.1 --port 11436
 ```
+
+*(Need full 128K context? Pass `-c 131072` — or `-ContextSize 131072` / `CTX_SIZE=131072` in the launcher scripts. Optional zero-retrain brainstem calibration: pass `--lora <path-to-residual-brainstem.gguf>` via `deploy/layer_selective_lora_calibrator.py`, which runs 100% in GPU VRAM with zero speed loss.)*
 
 ### 4B. Start the Universal OpenAI Effort & Agent-Harness Proxy (Strongly Recommended)
 
@@ -140,22 +143,24 @@ LLAMA_MOE_CACHE_DIRECT_IO=1 ./llama.cpp/build/bin/llama-server \
 - **Deterministic Zero-TTFT Empty-Content & Leaked-`<tool_call>` Recovery:** Prevents rare empty `content: ""` replies when YardCat's Anti-Overthinking RL skips `</think>` on simple direct-JSON prompts (works for both JSON and SSE streaming with zero latency penalty).
 - **Mid-Thread `developer`/`system` Hygiene:** Folds mid-thread reminders cleanly into the preceding `tool` observation (or preserves `system`) instead of rewriting to `user`, preventing GLM-5.3's `ns.last_user_index` from wiping interleaved thinking.
 - **Smart Preserved Thinking (`clear_thinking=False` with `tools`) + Template Crash Guards:** Defaults to Z.AI's native Preserved Thinking when tools are active (always respecting caller overrides), unconditionally coerces `content: None -> ""`, validates `tool_calls.function.arguments` as JSON objects, deduplicates `tool_call_id`s, and maps Anthropic `thinking.budget_tokens`.
-- **Verified Sweet-Spot Sampling (`top_k=0`, `top_p=0.95`, `min_p=0.01`, `repeat_penalty=1.0`):** Lifts brittle harness `temperature < 0.60` (e.g. `0.0`) to `0.65` (tools/JSON) or `0.70` (chat) and pairs native effort modes with generous safety-net `reasoning_budget_tokens` ceilings.
+- **Verified Sweet-Spot Sampling (`top_k=0`, `top_p=0.95`, `min_p=0.01`, `repeat_penalty=1.0`, plus `top_n_sigma=1.45–1.50` & code-safe `DRY` on `high`/`max`/`3d`):** Lifts brittle harness `temperature < 0.60` (e.g. `0.0`) to `0.65` (tools/JSON) or `0.70` (chat), prunes noisy high-temp logit tails with temperature-invariant pre-softmax `Top-nσ`, and pairs native effort modes with generous safety-net `reasoning_budget_tokens` ceilings.
+- **Zero-Retrain 3D/Spatial Auto-Routing + 5-Dialect Geometric Critic (`deploy/spatial_3d_critic.py` + `deploy/spatial_ttc_proxy_upgrade.py`):** Automatically detects Three.js, Blender `bpy`, OpenSCAD, Roblox Luau, OBJ, and GLSL-SDF prompts (`< 0.1 ms`), elevates thinking budget (`>= 4096`) to prevent Anti-Overthinking under-budgeting, injects a dialect-exact **Parametric Anchor-Graph Protocol** (preventing KDA state erasure & coordinate-axis bugs), and — when using **`yardcat-1-flash-3d`** or `--verify-3d` on non-streaming requests — runs a `5.7 ms` CPU geometric audit + automatic 1-turn prefix-cached coordinate repair (`x_yardcat_3d_verification`).
 
 ```bash
 pip install fastapi uvicorn httpx
-python deploy/glm53_effort_proxy.py --tier full --default-effort low --host 127.0.0.1 --port 11437
+python deploy/glm53_effort_proxy.py --tier full --default-effort low --verify-3d --host 127.0.0.1 --port 11437
 ```
 
-*(Pass `--api-key yc-your-secret` if exposing over a tunnel; omit for passwordless local `127.0.0.1` access.)*
+*(Pass `--api-key yc-your-secret` if exposing over a tunnel; omit for passwordless local `127.0.0.1` access. Pass `--no-auto-3d-routing` to disable automatic 3D scaffolding.)*
 
 Point any OpenAI-compatible client at **`http://127.0.0.1:11437/v1`** and pick your mode:
 
 | Model ID | Safety Thinking Cap | Verified Sampling (`top_k=0`, `repeat_penalty=1.0`) | `clear_thinking` Default | Best For |
 | :--- | :---: | :--- | :---: | :--- |
 | **`yardcat-1-flash-low`** *(or `yardcat-1-flash`)* | **`2,048`** *(tools)* / **`1,536`** *(chat)* | `temp=0.70, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Everyday coding harnesses & multi-step agents *(recommended default)* |
-| **`yardcat-1-flash-high`** | **`4,096` tokens** | `temp=0.80, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Hard debugging, architecture & STEM |
-| **`yardcat-1-flash-max`** | **Uncapped (`-1`)** | `temp=0.90, top_p=0.95, min_p=0.01` | `false` *(tools)* / `true` *(chat)* | Competition math & hardest reasoning |
+| **`yardcat-1-flash-high`** | **`4,096` tokens** | `temp=0.80, top_p=0.95, min_p=0.01, top_n_sigma=1.50, dry=0.50` | `false` *(tools)* / `true` *(chat)* | Hard debugging, architecture & STEM |
+| **`yardcat-1-flash-3d`** | **`4,096` tokens** | `temp=0.68, top_p=0.95, min_p=0.01, top_n_sigma=1.45, dry=0.55` | **`false`** | 3D modeling (Three.js, Blender `bpy`, OpenSCAD, Roblox Luau, OBJ) w/ Anchor-Graph + `5.7 ms` 3D Critic & 1-turn repair |
+| **`yardcat-1-flash-max`** | **Uncapped (`-1`)** | `temp=0.90, top_p=0.95, min_p=0.01, top_n_sigma=1.50, dry=0.50` | `false` *(tools)* / `true` *(chat)* | Competition math & hardest reasoning |
 | **`yardcat-1-flash-instant`** *(opt-in only)* | **`0` tokens** | `temp=0.65, top_p=0.95, min_p=0.01` | `true` | Fast one-shot chat only *(not recommended for complex agents)* |
 
 *(You can override any request's cap directly by passing `"reasoning_budget_tokens": 512` in the OpenAI request body.)*

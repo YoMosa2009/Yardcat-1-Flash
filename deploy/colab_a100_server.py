@@ -30,8 +30,9 @@ import urllib.request
 
 os.environ["HF_XET_HIGH_PERFORMANCE"] = "1"
 
-PROXY_RAW_URL = "https://raw.githubusercontent.com/YoMosa2009/Yardcat-1-Flash/main/deploy/glm53_effort_proxy.py"
+PROXY_RAW_BASE = "https://raw.githubusercontent.com/YoMosa2009/Yardcat-1-Flash/main/deploy"
 API_KEY = os.environ.get("YARDCAT_API_KEY", "").strip() or ("yc-live-" + secrets.token_hex(20))
+LORA_PATH = os.environ.get("YARDCAT_LORA_PATH", "").strip()
 
 
 def log(msg: str) -> None:
@@ -70,7 +71,8 @@ def main() -> None:
             "-o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared",
             shell=True, check=True,
         )
-    urllib.request.urlretrieve(PROXY_RAW_URL, "/content/glm53_effort_proxy.py")
+    for fname in ("glm53_effort_proxy.py", "spatial_3d_critic.py", "spatial_ttc_proxy_upgrade.py"):
+        urllib.request.urlretrieve(f"{PROXY_RAW_BASE}/{fname}", f"/content/{fname}")
 
     # Download 4-shard GGUF IN PARALLEL with compiling llama-server (if not already present)
     gguf_path = "/content/yardcat-1-flash/UD-Q2_K_XL/YardCat-1-Flash-288E-UD-Q2_K_XL-00001-of-00004.gguf"
@@ -181,6 +183,9 @@ def main() -> None:
         elif "--draft-p-min" in help_txt:
             llama_cmd.extend(["--draft-p-min", "0.5"])
 
+    if LORA_PATH and os.path.exists(LORA_PATH):
+        llama_cmd.extend(["--lora", LORA_PATH])
+
     log("llama-server cmd: " + " ".join(llama_cmd))
     llama_proc = subprocess.Popen(llama_cmd, stdout=open("/content/llama_server.log", "w"), stderr=subprocess.STDOUT)
 
@@ -201,13 +206,14 @@ def main() -> None:
     else:
         raise RuntimeError("llama-server failed to start:\n" + open("/content/llama_server.log").read()[-1500:])
 
-    log("STEP 4/5: Starting Universal OpenAI Harness Proxy + Cloudflare HTTPS Quick Tunnel...")
+    log("STEP 4/5: Starting Universal OpenAI Harness Proxy (w/ 3D Critic & Anchor-Graph) + Cloudflare HTTPS Quick Tunnel...")
     subprocess.Popen(
         [
             "python3", "/content/glm53_effort_proxy.py",
             "--upstream", "http://127.0.0.1:11436",
             "--host", "127.0.0.1", "--port", "11437",
             "--tier", "full", "--default-effort", "low",
+            "--verify-3d",
             "--api-key", API_KEY,
         ],
         stdout=open("/content/proxy.log", "w"), stderr=subprocess.STDOUT,
@@ -259,7 +265,7 @@ def main() -> None:
     print("YARDCAT-1-FLASH A100 OPENAI-COMPATIBLE SERVER IS LIVE!")
     print(f"  Direct HTTPS URL : {public_url}/v1")
     print(f"  API Key          : {API_KEY}")
-    print("  Model IDs        : yardcat-1-flash-low | yardcat-1-flash-high | yardcat-1-flash-max")
+    print("  Model IDs        : yardcat-1-flash-low | yardcat-1-flash-high | yardcat-1-flash-3d | yardcat-1-flash-max")
     print(f"  Smoke Test       : {ans!r} ({info['decode_tok_s']} tok/s in {info['elapsed_s']}s)")
     print("-" * 76)
     print("Optional localhost bridge on your Windows/Mac/Linux laptop:")

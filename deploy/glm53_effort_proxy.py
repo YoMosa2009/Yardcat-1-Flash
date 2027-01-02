@@ -37,10 +37,12 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import traceback
 from collections import OrderedDict
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -49,10 +51,28 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
+_DEPLOY_DIR = str(Path(__file__).resolve().parent)
+if _DEPLOY_DIR not in sys.path:
+    sys.path.insert(0, _DEPLOY_DIR)
+
+try:
+    from spatial_3d_critic import audit_3d_scene, build_repair_feedback_prompt
+    from spatial_ttc_proxy_upgrade import (
+        IntentDecision,
+        _ANCHOR_GRAPH_PROTOCOL_HEADER,
+        build_3d_spatial_scaffold,
+        inject_proxy_3d_routing,
+    )
+    _HAS_3D_SUITE = True
+except Exception:
+    _HAS_3D_SUITE = False
+
 UPSTREAM = os.environ.get("LLAMA_UPSTREAM_URL", "http://127.0.0.1:11436")
 DEFAULT_MODE = os.environ.get("GLM53_DEFAULT_EFFORT", "low").lower()
 ACTIVE_TIER = os.environ.get("YARDCAT_TIER", "full").lower()
 API_KEY = os.environ.get("YARDCAT_API_KEY", "").strip()
+AUTO_3D_ROUTING = os.environ.get("YARDCAT_AUTO_3D_ROUTING", "1").strip() != "0"
+VERIFY_3D = os.environ.get("YARDCAT_VERIFY_3D", "0").strip() == "1"
 
 BUDGET_MSG = "\nI have finished analyzing the requirements. Let me now provide the complete, accurate response.\n"
 
@@ -341,7 +361,7 @@ def _normalize_messages(msgs: Any) -> Any:
     return out
 
 
-def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
     p = {k: v for k, v in payload.items() if k not in STRIP_KEYS and v is not None}
     if "max_completion_tokens" in p:
         mct = p.pop("max_completion_tokens")
@@ -371,6 +391,7 @@ def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], di
     has_structured = bool(p.get("response_format"))
 
     model_name = str(p.get("model") or f"yardcat-1-flash-{DEFAULT_MODE}").lower().strip()
+    is_3d_model = model_name.endswith("-3d") or model_name.endswith(":3d")
     raw_effort = str(p.get("reasoning_effort") or "").lower().strip()
     if not raw_effort and isinstance(p.get("reasoning"), dict):
         raw_effort = str(p["reasoning"].get("effort") or "").lower().strip()
@@ -379,6 +400,8 @@ def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], di
 
     if anthropic_disabled:
         mode = "instant"
+    elif is_3d_model:
+        mode = "high"
     elif raw_effort in EFFORT_MAP:
         mode = EFFORT_MAP[raw_effort]
     elif model_name.endswith("-instant") or model_name.endswith("-nothink"):
@@ -399,7 +422,7 @@ def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], di
     # when tools are present so agentic coding retains constraints & KDA/KV prefix hits!
     ctk = dict(p.get("chat_template_kwargs") or {})
     ctk.setdefault("reasoning_effort", cfg["effort"])
-    ctk.setdefault("clear_thinking", False if has_tools else True)
+    ctk.setdefault("clear_thinking", False if (has_tools or is_3d_model) else True)
     p["chat_template_kwargs"] = ctk
 
     if "reasoning_budget_tokens" not in p and "thinking_budget_tokens" not in p:
@@ -411,6 +434,44 @@ def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], di
 
     for k in ("temperature", "top_p", "min_p", "top_k", "repeat_penalty", "presence_penalty"):
         p.setdefault(k, cfg[k])
+
+    # Zero-retrain 3D/Spatial & Hard-Reasoning Auto-Routing + Parametric Anchor-Graph Scaffold
+    intent_meta: dict[str, Any] = {"is_3d_model": is_3d_model, "category": "standard", "dialect": "none"}
+    if _HAS_3D_SUITE and (AUTO_3D_ROUTING or is_3d_model) and mode != "instant":
+        p, decision = inject_proxy_3d_routing(p)
+        intent_meta["category"] = decision.category
+        intent_meta["dialect"] = decision.dialect
+        if is_3d_model and decision.category != "spatial_3d":
+            intent_meta["category"] = "spatial_3d"
+            intent_meta["dialect"] = "threejs"
+            p["temperature"] = 0.68
+            p.setdefault("top_n_sigma", 1.45)
+            p.setdefault("dry_multiplier", 0.55)
+            p.setdefault("dry_base", 1.75)
+            p.setdefault("dry_allowed_length", 4)
+            p.setdefault("dry_sequence_breakers", ["\n", ";", "{", "}"])
+            msgs = list(p.get("messages") or [])
+            already = any(
+                isinstance(m, dict) and _ANCHOR_GRAPH_PROTOCOL_HEADER in str(m.get("content") or "")
+                for m in msgs
+            )
+            if not already:
+                scaffold = build_3d_spatial_scaffold("threejs")
+                if msgs and isinstance(msgs[0], dict) and msgs[0].get("role") == "system":
+                    m0 = dict(msgs[0])
+                    m0["content"] = (str(m0.get("content") or "").rstrip() + "\n\n" + scaffold).strip()
+                    msgs[0] = m0
+                else:
+                    msgs.insert(0, {"role": "system", "content": scaffold})
+                p["messages"] = msgs
+
+    # Temperature-invariant pre-softmax Top-n-sigma & code-safe DRY default for high/max reasoning
+    if mode in ("high", "max"):
+        p.setdefault("top_n_sigma", 1.50)
+        p.setdefault("dry_multiplier", 0.50)
+        p.setdefault("dry_base", 1.75)
+        p.setdefault("dry_allowed_length", 4)
+        p.setdefault("dry_sequence_breakers", ["\n", ";", "{", "}"])
 
     # Guard against brittle greedy temperatures (e.g., harness temperature=0.0) on GLM-5.3 reasoning
     try:
@@ -426,7 +487,7 @@ def _normalize_chat_payload(payload: dict[str, Any]) -> tuple[dict[str, Any], di
     except (TypeError, ValueError):
         p["repeat_penalty"] = 1.0
 
-    return p, prev_msg
+    return p, prev_msg, intent_meta
 
 
 def _recover_non_stream_json(data: dict[str, Any], prev_msg: dict[str, Any] | None) -> dict[str, Any]:
@@ -477,7 +538,13 @@ def _recover_non_stream_json(data: dict[str, Any], prev_msg: dict[str, Any] | No
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    return {"status": "ok", "model": "yardcat-1-flash", "rc_cache_size": len(_RC_CACHE)}
+    return {
+        "status": "ok",
+        "model": "yardcat-1-flash",
+        "rc_cache_size": len(_RC_CACHE),
+        "auto_3d_routing": AUTO_3D_ROUTING and _HAS_3D_SUITE,
+        "verify_3d": VERIFY_3D and _HAS_3D_SUITE,
+    }
 
 
 @app.get("/v1/models")
@@ -491,6 +558,7 @@ async def list_models(request: Request) -> JSONResponse:
             {"id": "yardcat-1-flash-low",     "object": "model", "created": now, "owned_by": "yardcat-ai"},
             {"id": "yardcat-1-flash-high",    "object": "model", "created": now, "owned_by": "yardcat-ai"},
             {"id": "yardcat-1-flash-max",     "object": "model", "created": now, "owned_by": "yardcat-ai"},
+            {"id": "yardcat-1-flash-3d",      "object": "model", "created": now, "owned_by": "yardcat-ai"},
             {"id": "yardcat-1-flash",         "object": "model", "created": now, "owned_by": "yardcat-ai"},
             {"id": "yardcat-1-flash-instant", "object": "model", "created": now, "owned_by": "yardcat-ai"},
         ],
@@ -522,13 +590,15 @@ async def proxy(path: str, request: Request):
     is_chat = request.method == "POST" and path.rstrip("/").endswith("chat/completions") and bool(body)
     is_stream = False
     prev_msg: dict[str, Any] | None = None
+    norm_payload: dict[str, Any] | None = None
+    intent_meta: dict[str, Any] = {"is_3d_model": False, "category": "standard", "dialect": "none"}
 
     if is_chat:
         try:
             payload = json.loads(body)
             is_stream = bool(payload.get("stream"))
-            payload, prev_msg = _normalize_chat_payload(payload)
-            body = json.dumps(payload).encode("utf-8")
+            norm_payload, prev_msg, intent_meta = _normalize_chat_payload(payload)
+            body = json.dumps(norm_payload).encode("utf-8")
             headers["content-type"] = "application/json"
         except Exception as e:
             return _openai_error(400, f"Malformed JSON payload: {e}")
@@ -553,18 +623,85 @@ async def proxy(path: str, request: Request):
             pass
         return _openai_error(resp.status_code, err_body.decode("utf-8", "replace")[:500], "server_error")
 
-    # Non-streaming chat completion: apply empty-content/tool recovery & store reasoning_content in LRU
+    # Non-streaming chat completion: apply empty-content/tool recovery, optional 3D critic repair & LRU cache
     if is_chat and not is_stream:
         raw_bytes = await resp.aread()
         status_code = resp.status_code
         media_type = resp.headers.get("content-type")
         await resp.aclose()
-        await client.aclose()
         try:
             data = json.loads(raw_bytes)
             data = _recover_non_stream_json(data, prev_msg)
+
+            should_verify_3d = (
+                _HAS_3D_SUITE
+                and norm_payload is not None
+                and (VERIFY_3D or intent_meta.get("is_3d_model"))
+                and intent_meta.get("category") == "spatial_3d"
+                and intent_meta.get("dialect") not in ("none", "glsl_sdf")
+            )
+            if should_verify_3d:
+                msg1 = ((data.get("choices") or [{}])[0].get("message") or {})
+                code1 = str(msg1.get("content") or "")
+                rc1 = str(msg1.get("reasoning_content") or "")
+                dialect_hint = intent_meta.get("dialect")
+                rep1 = audit_3d_scene(code1, dialect=dialect_hint)
+                best_data = data
+                best_rep = rep1
+                repairs_done = 0
+
+                if (not rep1.passed) and rep1.dialect != "unknown":
+                    repairs_done = 1
+                    repair_msgs = list(norm_payload.get("messages") or [])
+                    asst_turn: dict[str, Any] = {"role": "assistant", "content": code1}
+                    if rc1:
+                        asst_turn["reasoning_content"] = rc1
+                    repair_msgs.append(asst_turn)
+                    repair_msgs.append({"role": "user", "content": build_repair_feedback_prompt(rep1)})
+
+                    rep_payload = dict(norm_payload)
+                    rep_payload["messages"] = repair_msgs
+                    rep_payload["temperature"] = 0.65
+                    ctk_rep = dict(rep_payload.get("chat_template_kwargs") or {})
+                    ctk_rep["clear_thinking"] = False
+                    ctk_rep["reasoning_effort"] = "high"
+                    rep_payload["chat_template_kwargs"] = ctk_rep
+
+                    rep_resp = await client.post(
+                        url,
+                        content=json.dumps(rep_payload).encode("utf-8"),
+                        headers=headers,
+                        params=request.query_params,
+                    )
+                    if rep_resp.status_code < 400:
+                        data2 = _recover_non_stream_json(rep_resp.json(), repair_msgs[-1])
+                        msg2 = ((data2.get("choices") or [{}])[0].get("message") or {})
+                        rep2 = audit_3d_scene(str(msg2.get("content") or ""), dialect=rep1.dialect)
+                        if rep2.score >= best_rep.score:
+                            best_data = data2
+                            best_rep = rep2
+
+                best_data = dict(best_data)
+                best_data["x_yardcat_3d_verification"] = {
+                    "dialect": best_rep.dialect,
+                    "up_axis": best_rep.up_axis,
+                    "initial_score": rep1.score,
+                    "final_score": best_rep.score,
+                    "passed": best_rep.passed,
+                    "part_count": best_rep.part_count,
+                    "connected_components": best_rep.connected_components,
+                    "repairs_attempted": repairs_done,
+                    "remaining_issues": [
+                        {"severity": i.severity, "code": i.code, "message": i.message}
+                        for i in best_rep.issues
+                    ],
+                }
+                data = best_data
+
+            await client.aclose()
             return JSONResponse(status_code=status_code, content=data)
         except Exception:
+            await client.aclose()
             return StreamingResponse(iter([raw_bytes]), status_code=status_code, media_type=media_type)
 
     out_h = {
@@ -667,7 +804,7 @@ async def proxy(path: str, request: Request):
 
 
 def main() -> None:
-    global UPSTREAM, ACTIVE_TIER, DEFAULT_MODE, API_KEY
+    global UPSTREAM, ACTIVE_TIER, DEFAULT_MODE, API_KEY, AUTO_3D_ROUTING, VERIFY_3D
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--upstream", default=UPSTREAM, help="llama-server base URL (default: http://127.0.0.1:11436)")
     p.add_argument("--host", default="127.0.0.1")
@@ -675,11 +812,15 @@ def main() -> None:
     p.add_argument("--tier", choices=("full", "balanced"), default=ACTIVE_TIER)
     p.add_argument("--default-effort", choices=("instant", "low", "high", "max"), default=DEFAULT_MODE)
     p.add_argument("--api-key", default=API_KEY, help="Optional Bearer / x-api-key required for remote access")
+    p.add_argument("--verify-3d", action="store_true", default=VERIFY_3D, help="Enable 5-dialect 3D geometry critic + 1-turn self-repair on non-streaming 3D prompts")
+    p.add_argument("--no-auto-3d-routing", action="store_true", help="Disable automatic 3D/spatial prompt routing & Anchor-Graph scaffold")
     args = p.parse_args()
     UPSTREAM = args.upstream
     ACTIVE_TIER = args.tier
     DEFAULT_MODE = args.default_effort
     API_KEY = args.api_key.strip()
+    VERIFY_3D = bool(args.verify_3d)
+    AUTO_3D_ROUTING = not bool(args.no_auto_3d_routing)
     uvicorn.run(app, host=args.host, port=args.port)
 
 
