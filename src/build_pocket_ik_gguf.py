@@ -51,15 +51,18 @@ DENSE_LAYERS = {0, 1, 2}
 
 # Exact `--custom-q` rule set for ik_llama.cpp `llama-quantize --cuda-quantize`
 def build_pocket_custom_q(protect_boundary_down_only: bool = False) -> str:
-    """Return ik_llama.cpp --custom-q regex string for YardCat-1-Flash-Pocket (~70 GiB)."""
+    """Return ik_llama.cpp --custom-q regex string for YardCat-1-Flash-Pocket (~70.5 GiB)."""
     dsa_re = "3|7|11|15|19|23|27|31|35|39|43"
     all14_re = "3|4|7|11|15|19|23|27|31|35|39|42|43|44"
+    anchor6_re = "3|4|7|39|43|44"
     rules = [
-        # Trimmed high-quality brainstem (~4.85 GiB total; protects NoPE-DSA, mHC, indexers & lm_head!)
-        r"token_embd\.weight=iq4_ks",
-        r"output\.weight=q6_K",
+        # Trimmed high-quality brainstem (~4.9 GiB total; protects NoPE-DSA, mHC, indexers & lm_head!)
+        # Anchored ^ so `output\.weight` NEVER hijacks `blk.*.attn_output.weight`!
+        r"^token_embd\.weight=iq4_ks",
+        r"^output\.weight=q6_K",
         r"blk\.[0-2]\.ffn_(gate|up|down)\.weight=iq4_ks",
         r"blk\.\d+\.ffn_(gate|up|down)_shexp\.weight=iq4_ks",
+        r"blk\.\d+\.ffn_gate_inp\.weight=f32",
         r"blk\.\d+\.attn_q_a\.weight=q6_K",
         r"blk\.\d+\.attn_q_b\.weight=q6_K",
         r"blk\.\d+\.attn_kv_a_mqa\.weight=q6_K",
@@ -67,20 +70,27 @@ def build_pocket_custom_q(protect_boundary_down_only: bool = False) -> str:
         r"blk\.\d+\.attn_v_b\.weight=q8_0",
         r"blk\.\d+\.indexer\.attn_k\.weight=q8_0",
         r"blk\.\d+\.indexer\.attn_q_b\.weight=q8_0",
+        r"blk\.\d+\.indexer\.proj\.weight=q8_0",
         r"blk\.\d+\.indexer_compressor_gate\.weight=q8_0",
+        r"blk\.\d+\.indexer_compressor_ape\.weight=f32",
         r"blk\.\d+\.hc_(attn|ffn)_fn\.weight=q8_0",
         r"blk\.\d+\.attn_(q|k|v|output)\.weight=iq4_ks",
         r"blk\.\d+\.ssm_(beta|f_a|f_b|g_a|g_b)\.weight=q8_0",
+        r"blk\.\d+\.ssm_conv1d_.*\.weight=f32",
         r"blk\.45\.nextn\.eh_proj\.weight=q8_0",
+        # NextN MTP layer (blk.45) has no forward-pass imatrix entry; IQ2_KS preserves crisp MTP draft accuracy!
+        r"blk\.45\.ffn_(gate|up|down)_exps\.weight=iq2_ks",
     ]
     if protect_boundary_down_only:
-        # ~70.5 GiB variant: all 11 DSA layers full IQ2_KT, boundary {4,42,44} ffn_down @ IQ2_KT
-        rules.append(rf"blk\.({dsa_re})\.ffn_(gate|up|down)_exps\.weight=iq2_kt")
-        rules.append(r"blk\.(4|42|44)\.ffn_down_exps\.weight=iq2_kt")
+        # ~70.8 GiB strict-Pocket variant (fits 100% resident in 64 GB RAM + 12 GB VRAM with OS headroom!):
+        # - Full IQ2_KT on 6 anchor boundary/DSA layers (3, 4, 7, 39, 43, 44)
+        # - Residual-writing ffn_down_exps @ IQ2_KT on ALL 14 sensitive layers (all 11 DSA + 3 boundary)
+        rules.append(rf"blk\.({anchor6_re})\.ffn_(gate|up|down)_exps\.weight=iq2_kt")
+        rules.append(rf"blk\.({all14_re})\.ffn_down_exps\.weight=iq2_kt")
     else:
-        # ~72.5 GiB full 14-layer protection
+        # ~73.2 GiB full 14-layer IQ2_KT protection
         rules.append(rf"blk\.({all14_re})\.ffn_(gate|up|down)_exps\.weight=iq2_kt")
-    # All remaining 28 interior KDA routed experts + blk.45 MTP routed experts -> default IQ1_KT (1.75 bpw)
+    # All remaining routed experts -> default IQ1_KT (1.75 bpw, CUDA-accelerated Trellis + per-expert imatrix)
     rules.append(r"blk\.\d+\.ffn_(gate|up|down)_exps\.weight=iq1_kt")
     return ",".join(rules)
 
@@ -721,110 +731,120 @@ def build_pocket_streaming(args: argparse.Namespace) -> None:
             return raw.to(device=device, dtype=torch.float32)
 
         f16_tmp_path = work_dir / f"tmp_f16_chunk_{c_idx:02d}.gguf"
-        writer = gguf.GGUFWriter(str(f16_tmp_path), arch="glm5-next")
-        copy_ref_kv_to_writer(ref_reader, writer, general_name=f"chunk_{c_idx:02d}", skip_split_keys=True)
+        if f16_tmp_path.exists() and not args.force:
+            f16_gb = f16_tmp_path.stat().st_size / 1e9
+            print(f"  [F16 CHUNK] Reusing pre-staged {f16_tmp_path.name} ({f16_gb:.2f} GB) -> GPU quantizing...", flush=True)
+        else:
+            writer = gguf.GGUFWriter(str(f16_tmp_path), arch="glm5-next")
+            copy_ref_kv_to_writer(ref_reader, writer, general_name=f"chunk_{c_idx:02d}", skip_split_keys=True)
 
-        chunk_tensors: list[tuple[str, np.ndarray, str]] = []
-        lora_hits = 0
+            chunk_tensors: list[tuple[str, np.ndarray, str]] = []
+            lora_hits = 0
 
-        for g in grp_list:
-            if g == "NON_LAYER":
-                emb = read_weight_f32("model.language_model.embed_tokens.weight").to(torch.float16).cpu().numpy()
-                norm = read_weight_f32("model.language_model.norm.weight").cpu().numpy()
-                head = read_weight_f32("lm_head.weight").to(torch.float16).cpu().numpy()
-                chunk_tensors.append(("token_embd.weight", np.ascontiguousarray(emb), "f16"))
-                chunk_tensors.append(("output_norm.weight", np.ascontiguousarray(norm), "f32"))
-                chunk_tensors.append(("output.weight", np.ascontiguousarray(head), "f16"))
-                del emb, norm, head
-                continue
+            for g in grp_list:
+                if g == "NON_LAYER":
+                    emb = read_weight_f32("model.language_model.embed_tokens.weight").to(torch.float16).cpu().numpy()
+                    norm = read_weight_f32("model.language_model.norm.weight").cpu().numpy()
+                    head = read_weight_f32("lm_head.weight").to(torch.float16).cpu().numpy()
+                    chunk_tensors.append(("token_embd.weight", np.ascontiguousarray(emb), "f16"))
+                    chunk_tensors.append(("output_norm.weight", np.ascontiguousarray(norm), "f32"))
+                    chunk_tensors.append(("output.weight", np.ascontiguousarray(head), "f16"))
+                    del emb, norm, head
+                    continue
 
-            lid = int(g[1:])
-            is_dsa = lid in DSA_LAYERS
-            prefix = f"model.language_model.layers.{lid}."
-            non_exp_weights = sorted(
-                k for k in group_keys[g]
-                if "mlp.experts." not in k and not k.endswith("_scale_inv")
-            )
+                lid = int(g[1:])
+                is_dsa = lid in DSA_LAYERS
+                prefix = f"model.language_model.layers.{lid}."
+                non_exp_weights = sorted(
+                    k for k in group_keys[g]
+                    if "mlp.experts." not in k and not k.endswith("_scale_inv")
+                )
 
-            # Optional 100% bit-exact Fiedler permutation computed from this layer's FP32 router
-            perm: np.ndarray | None = None
-            if args.fiedler_perm and lid >= 3 and f"{prefix}mlp.gate.weight" in wmap:
-                gate_w = read_weight_f32(f"{prefix}mlp.gate.weight").cpu().numpy()
-                perm = compute_router_fiedler_permutation(gate_w)
-                perm_manifest[str(lid)] = perm.tolist()
+                # Optional 100% bit-exact Fiedler permutation computed from this layer's FP32 router
+                # NOTE: When using per-expert imatrix during quantization, pass --no-fiedler-perm here
+                # and apply the bit-exact post-quant Fiedler slab reorder pass after stitching!
+                perm: np.ndarray | None = None
+                if args.fiedler_perm and lid >= 3 and f"{prefix}mlp.gate.weight" in wmap:
+                    gate_w = read_weight_f32(f"{prefix}mlp.gate.weight").cpu().numpy()
+                    perm = compute_router_fiedler_permutation(gate_w)
+                    perm_manifest[str(lid)] = perm.tolist()
 
-            # 1. Process all non-expert brainstem tensors for layer `lid`
-            for k in non_exp_weights:
-                mod = k[len(prefix):]
-                W = read_weight_f32(k)
-                if mod.endswith(".weight"):
-                    mod_base = mod[:-len(".weight")]
-                    if W.ndim == 2:
-                        lora_hits += lora.apply_2d_inplace(W, lid, mod_base)
-                # Apply Fiedler permutation to router rows & e_score_correction_bias if enabled!
-                if perm is not None and mod == "mlp.gate.weight":
-                    W = W[torch.from_numpy(perm).to(W.device)]
-                elif perm is not None and mod == "mlp.gate.e_score_correction_bias":
-                    W = W[torch.from_numpy(perm).to(W.device)]
-                chunk_tensors.extend(hf_non_expert_to_gguf(lid, mod, W, is_dsa=is_dsa))
-                del W
+                # 1. Process all non-expert brainstem tensors for layer `lid`
+                for k in non_exp_weights:
+                    mod = k[len(prefix):]
+                    W = read_weight_f32(k)
+                    if mod.endswith(".weight"):
+                        mod_base = mod[:-len(".weight")]
+                        if W.ndim == 2:
+                            lora_hits += lora.apply_2d_inplace(W, lid, mod_base)
+                    # Apply Fiedler permutation to router rows & e_score_correction_bias if enabled!
+                    if perm is not None and mod == "mlp.gate.weight":
+                        W = W[torch.from_numpy(perm).to(W.device)]
+                    elif perm is not None and mod == "mlp.gate.e_score_correction_bias":
+                        W = W[torch.from_numpy(perm).to(W.device)]
+                    chunk_tensors.extend(hf_non_expert_to_gguf(lid, mod, W, is_dsa=is_dsa))
+                    del W
 
-            # 2. Process all 288 routed experts (for MoE layers 3..45) — merge 288E RL LoRA in FP32!
-            if lid >= 3:
-                for hf_proj, gguf_proj, fw_proj in (
-                    ("gate_proj", "ffn_gate_exps", "w1"),
-                    ("up_proj", "ffn_up_exps", "w3"),
-                    ("down_proj", "ffn_down_exps", "w2"),
-                ):
-                    lora_3d = lora.get_3d_moe_delta_factors(lid, fw_proj) if lid <= 44 else None
-                    if lora_3d is not None:
-                        A_fw, B_fw, sc_3d = lora_3d
-                        lora_hits += 1
-                    else:
-                        A_fw = B_fw = None
-                        sc_3d = 0.0
+                # 2. Process all 288 routed experts (for MoE layers 3..45) — merge 288E RL LoRA in FP32!
+                if lid >= 3:
+                    for hf_proj, gguf_proj, fw_proj in (
+                        ("gate_proj", "ffn_gate_exps", "w1"),
+                        ("up_proj", "ffn_up_exps", "w3"),
+                        ("down_proj", "ffn_down_exps", "w2"),
+                    ):
+                        lora_3d = lora.get_3d_moe_delta_factors(lid, fw_proj) if lid <= 44 else None
+                        if lora_3d is not None:
+                            A_fw, B_fw, sc_3d = lora_3d
+                            lora_hits += 1
+                        else:
+                            A_fw = B_fw = None
+                            sc_3d = 0.0
 
-                    # Stack 288 experts directly into contiguous F16 numpy array (288, out, in)
-                    e_order = perm.tolist() if perm is not None else list(range(288))
-                    first_k = f"{prefix}mlp.experts.0.{hf_proj}.weight"
-                    out_dim, in_dim = open_st[wmap[first_k]].get_slice(first_k).get_shape()
-                    stacked = np.empty((288, out_dim, in_dim), dtype=np.float16)
+                        # Stack 288 experts directly into contiguous F16 numpy array (288, out, in)
+                        e_order = perm.tolist() if perm is not None else list(range(288))
+                        first_k = f"{prefix}mlp.experts.0.{hf_proj}.weight"
+                        out_dim, in_dim = open_st[wmap[first_k]].get_slice(first_k).get_shape()
+                        stacked = np.empty((288, out_dim, in_dim), dtype=np.float16)
 
-                    for dst_idx, src_e in enumerate(e_order):
-                        ek = f"{prefix}mlp.experts.{src_e}.{hf_proj}.weight"
-                        We = read_weight_f32(ek)
-                        if A_fw is not None:
-                            if fw_proj in ("w1", "w3"):
-                                # A_fw: (4096, 32), B_fw[src_e]: (32, 2048) -> delta (2048, 4096)
-                                We.add_((A_fw @ B_fw[src_e]).T, alpha=sc_3d)
-                            else:
-                                # w2: A_fw[src_e]: (2048, 32), B_fw: (32, 4096) -> delta (4096, 2048)
-                                We.add_((A_fw[src_e] @ B_fw).T, alpha=sc_3d)
-                        stacked[dst_idx] = We.to(torch.float16).cpu().numpy()
-                        del We
+                        for dst_idx, src_e in enumerate(e_order):
+                            ek = f"{prefix}mlp.experts.{src_e}.{hf_proj}.weight"
+                            We = read_weight_f32(ek)
+                            if A_fw is not None:
+                                if fw_proj in ("w1", "w3"):
+                                    # A_fw: (4096, 32), B_fw[src_e]: (32, 2048) -> delta (2048, 4096)
+                                    We.add_((A_fw @ B_fw[src_e]).T, alpha=sc_3d)
+                                else:
+                                    # w2: A_fw[src_e]: (2048, 32), B_fw: (32, 4096) -> delta (4096, 2048)
+                                    We.add_((A_fw[src_e] @ B_fw).T, alpha=sc_3d)
+                            stacked[dst_idx] = We.to(torch.float16).cpu().numpy()
+                            del We
 
-                    chunk_tensors.append((f"blk.{lid}.{gguf_proj}.weight", stacked, "f16"))
-                    del A_fw, B_fw, stacked
-                    torch.cuda.empty_cache()
+                        chunk_tensors.append((f"blk.{lid}.{gguf_proj}.weight", stacked, "f16"))
+                        del A_fw, B_fw, stacked
+                        torch.cuda.empty_cache()
+
+            for fp in open_st.values():
+                del fp
+            open_st.clear()
+
+            # Write temporary F16 chunk GGUF
+            for name, arr, dt in chunk_tensors:
+                raw_dt = gguf.GGMLQuantizationType.F32 if dt == "f32" else gguf.GGMLQuantizationType.F16
+                writer.add_tensor(name, arr, raw_dtype=raw_dt)
+            writer.write_header_to_file()
+            writer.write_kv_data_to_file()
+            writer.write_tensors_to_file()
+            writer.close()
+            del chunk_tensors
+            gc.collect()
+            torch.cuda.empty_cache()
+
+            f16_gb = f16_tmp_path.stat().st_size / 1e9
+            print(f"  [F16 CHUNK] Built {f16_tmp_path.name} ({f16_gb:.2f} GB, {lora_hits} RL merges) in {time.time() - ct0:.1f}s -> GPU quantizing...", flush=True)
 
         for fp in open_st.values():
             del fp
         open_st.clear()
-
-        # Write temporary F16 chunk GGUF
-        for name, arr, dt in chunk_tensors:
-            raw_dt = gguf.GGMLQuantizationType.F32 if dt == "f32" else gguf.GGMLQuantizationType.F16
-            writer.add_tensor(name, arr, raw_dtype=raw_dt)
-        writer.write_header_to_file()
-        writer.write_kv_data_to_file()
-        writer.write_tensors_to_file()
-        writer.close()
-        del chunk_tensors
-        gc.collect()
-        torch.cuda.empty_cache()
-
-        f16_gb = f16_tmp_path.stat().st_size / 1e9
-        print(f"  [F16 CHUNK] Built {f16_tmp_path.name} ({f16_gb:.2f} GB, {lora_hits} RL merges) in {time.time() - ct0:.1f}s -> GPU quantizing...", flush=True)
 
         # Single-pass GPU Trellis quantization via ik_llama.cpp `--cuda-quantize` + Unsloth imatrix!
         q_cmd = [
@@ -878,7 +898,7 @@ def main() -> None:
     p.add_argument("--soup-lora-dir", default="/content/yardcat_loras/unified-soup-288e")
     p.add_argument("--residual-lora-dir", default="/content/yardcat_loras/residual-brainstem-spatial-v2")
     p.add_argument("--ref-gguf", required=True, help="Path to a verified glm5-next GGUF Shard-1 for exact KV/tokenizer header copy")
-    p.add_argument("--imatrix", default="/content/imatrix/imatrix_unsloth.gguf_file")
+    p.add_argument("--imatrix", default="/content/imatrix/imatrix_unsloth.dat")
     p.add_argument("--quantize-bin", default="/content/ik_llama.cpp/build/bin/llama-quantize")
     p.add_argument("--gguf-py-dir", default="/content/llama.cpp/gguf-py")
     p.add_argument("--work-dir", default="/content/pocket_work")
@@ -887,8 +907,8 @@ def main() -> None:
     p.add_argument("--general-name", default="YardCat-1-Flash-Pocket-288E-IQ1_KT_MIX")
     p.add_argument("--n-shards", type=int, default=3)
     p.add_argument("--threads", type=int, default=max(4, os.cpu_count() or 8))
-    p.add_argument("--compact-70g", action="store_true", help="Protect 11 DSA full + 3 boundary down_exps (~70.5 GiB) vs full 14L (~72.5 GiB)")
-    p.add_argument("--fiedler-perm", action="store_true", default=True, help="Apply 100% bit-exact Fiedler router-affinity expert permutation for HDD/USB/SSD locality")
+    p.add_argument("--compact-70g", action="store_true", help="Protect 6 anchor layers full IQ2_KT + all 14 sensitive ffn_down_exps IQ2_KT (~70.8 GiB)")
+    p.add_argument("--fiedler-perm", action="store_true", default=False, help="Apply Fiedler permutation pre-quant (default False; use post-quant Fiedler reorder so per-expert imatrix aligns 100%!)")
     p.add_argument("--no-fiedler-perm", dest="fiedler_perm", action="store_false")
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
