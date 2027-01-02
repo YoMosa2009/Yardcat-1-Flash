@@ -672,7 +672,7 @@ def build_pocket_streaming(args: argparse.Namespace) -> None:
         "L04", "L40", "L41", "L42", "L43", "L44",
         "L05", "L06", "L07", "L08", "L09",
     ]
-    # Group into small streaming batches (~3–4 MoE layers per batch -> ~35 GB temp F16 peak!)
+    # Group into RAM-safe streaming batches (<=4 MoE layers per batch -> <=56 GiB peak RAM on 83 GiB Colab!)
     chunks: list[list[str]] = [
         ["NON_LAYER", "L00", "L01", "L02", "L45"],
         ["L10", "L11", "L12", "L13"],
@@ -683,8 +683,10 @@ def build_pocket_streaming(args: argparse.Namespace) -> None:
         ["L03", "L30", "L31", "L32"],
         ["L33", "L34", "L35", "L36"],
         ["L37", "L38", "L39", "L04"],
-        ["L40", "L41", "L42", "L43", "L44"],
-        ["L05", "L06", "L07", "L08", "L09"],
+        ["L40", "L41", "L42"],
+        ["L43", "L44"],
+        ["L05", "L06", "L07"],
+        ["L08", "L09"],
     ]
 
     # Precompute last chunk index that uses each FP8 shard so we can delete shards immediately
