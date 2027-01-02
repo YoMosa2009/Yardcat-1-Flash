@@ -35,6 +35,7 @@ import subprocess
 import sys
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -672,22 +673,28 @@ def build_pocket_streaming(args: argparse.Namespace) -> None:
         "L04", "L40", "L41", "L42", "L43", "L44",
         "L05", "L06", "L07", "L08", "L09",
     ]
-    # Group into RAM-safe streaming batches (<=4 MoE layers per batch -> <=56 GiB peak RAM on 83 GiB Colab!)
+    # Group into fast, RAM-safe streaming batches (<=3 MoE layers for remaining chunks -> <=44 GiB RAM,
+    # zero page-cache thrashing, zero OOM risk; preserves completed chunks 00..02!).
     chunks: list[list[str]] = [
         ["NON_LAYER", "L00", "L01", "L02", "L45"],
         ["L10", "L11", "L12", "L13"],
         ["L14", "L15", "L16", "L17"],
-        ["L18", "L19", "L20", "L21"],
-        ["L22", "L23", "L24", "L25"],
-        ["L26", "L27", "L28", "L29"],
-        ["L03", "L30", "L31", "L32"],
-        ["L33", "L34", "L35", "L36"],
-        ["L37", "L38", "L39", "L04"],
+        ["L18", "L19", "L20"],
+        ["L21", "L22", "L23"],
+        ["L24", "L25", "L26"],
+        ["L27", "L28", "L29"],
+        ["L03", "L30", "L31"],
+        ["L32", "L33", "L34"],
+        ["L35", "L36", "L37"],
+        ["L38", "L39", "L04"],
         ["L40", "L41", "L42"],
         ["L43", "L44"],
         ["L05", "L06", "L07"],
         ["L08", "L09"],
     ]
+    flat_g = [g for c in chunks for g in c]
+    expected_g = {"NON_LAYER"} | {f"L{i:02d}" for i in range(46)}
+    assert len(flat_g) == len(expected_g) and set(flat_g) == expected_g, f"Chunk coverage mismatch: {len(flat_g)}"
 
     # Precompute last chunk index that uses each FP8 shard so we can delete shards immediately
     shard_last_chunk: dict[str, int] = {}
@@ -715,10 +722,15 @@ def build_pocket_streaming(args: argparse.Namespace) -> None:
         ct0 = time.time()
         req_shards = sorted({s for g in grp_list for s in group_shards[g]})
         print(f"\n================ CHUNK {c_idx + 1}/{len(chunks)}: {grp_list} ({len(req_shards)} FP8 shards) ================", flush=True)
-        for s in req_shards:
-            if s not in downloaded_shards or not downloaded_shards[s].exists():
-                p_s = Path(hf_hub_download(args.base_repo, s, local_dir=str(shard_cache_dir)))
-                downloaded_shards[s] = p_s
+        missing_shards = [s for s in req_shards if s not in downloaded_shards or not downloaded_shards[s].exists()]
+        if missing_shards:
+            dl_t0 = time.time()
+            def _dl_one(s_name: str) -> tuple[str, Path]:
+                return s_name, Path(hf_hub_download(args.base_repo, s_name, local_dir=str(shard_cache_dir)))
+            with ThreadPoolExecutor(max_workers=min(4, len(missing_shards))) as ex:
+                for s_name, p_s in ex.map(_dl_one, missing_shards):
+                    downloaded_shards[s_name] = p_s
+            print(f"  [DL] Fetched {len(missing_shards)} FP8 shards in parallel in {time.time() - dl_t0:.1f}s", flush=True)
 
         # Helper to read any key + optional FP8 scale_inv from currently staged shards
         open_st: dict[str, Any] = {s: safe_open(str(downloaded_shards[s]), framework="pt", device="cpu") for s in req_shards}
