@@ -94,7 +94,7 @@ def dequant_fp8_blockwise(weight: torch.Tensor, scale_inv: torch.Tensor, block_s
     w = weight.to(device=device, dtype=torch.float32)
     s = scale_inv.to(device=device, dtype=torch.float32)
     m, n = w.shape
-    s_exp = s.repeat_interleave(block_size, dim=0)[:m].repeat_interleave(block_size, dim=1)[:n]
+    s_exp = s.repeat_interleave(block_size, dim=0)[:m, :].repeat_interleave(block_size, dim=1)[:, :n]
     return w * s_exp
 
 
