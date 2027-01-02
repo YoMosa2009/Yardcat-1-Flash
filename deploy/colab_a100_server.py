@@ -111,7 +111,7 @@ def main() -> None:
             raise RuntimeError("HF download failed:\n" + open("/content/dl.log").read()[-1500:])
         log("HF GGUF download complete!")
 
-    log("STEP 3/5: Launching OOM-proof A100 llama-server (native draft-mtp,ngram-mod + 52 GiB GPU cache + 128K KV)...")
+    log("STEP 3/5: Launching OOM-proof A100 llama-server (auto-detecting native MTP / speculative flags + 52 GiB GPU cache + 128K KV)...")
     kill_matching(("llama-server", "glm53_effort_proxy", "cloudflared"))
     for _ in range(20):
         used = int(
@@ -124,22 +124,72 @@ def main() -> None:
             break
         time.sleep(1)
 
+    help_txt = subprocess.run(
+        ["/content/llama.cpp/build/bin/llama-server", "--help"],
+        text=True, capture_output=True,
+    ).stdout
+
     llama_cmd = [
         "/content/llama.cpp/build/bin/llama-server",
         "-m", gguf_path,
-        "-ngl", "999", "-cmoe",
+        "-ngl", "999",
+    ]
+    if "--cpu-moe" in help_txt or "-cmoe" in help_txt:
+        llama_cmd.append("-cmoe")
+    else:
+        llama_cmd.extend(["-ot", r"\.ffn_(gate|up|down)_exps\.=CPU"])
+
+    llama_cmd.extend([
         "--moe-cache-fit", "--moe-cache-mib", "52000", "--moe-cache-cpu-share", "0",
-        "--spec-type", "draft-mtp,ngram-mod", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0.5",
         "-ub", "2048", "-b", "2048",
-        "-c", "131072", "-ctk", "q8_0", "-ctv", "q8_0", "--kv-unified", "--no-context-shift",
-        "--cache-ram", "16384", "--cache-reuse", "256", "--cache-reuse-hybrid", "-sps", "0.5",
-        "-fa", "on", "--jinja", "--reasoning-format", "auto", "--reasoning-preserve", "--reasoning-budget-enable",
+        "-c", "131072", "-ctk", "q8_0", "-ctv", "q8_0", "--kv-unified",
+        "-fa", "on", "--jinja",
         "-np", "2", "-t", "10", "-tb", "10",
         "--host", "127.0.0.1", "--port", "11436",
-    ]
-    subprocess.Popen(llama_cmd, stdout=open("/content/llama_server.log", "w"), stderr=subprocess.STDOUT)
+    ])
+
+    # Auto-enable verified optional mainline llama.cpp flags only when present in this build
+    if "--no-context-shift" in help_txt:
+        llama_cmd.append("--no-context-shift")
+    if "--cache-ram" in help_txt:
+        llama_cmd.extend(["--cache-ram", "16384"])
+    if "--cache-reuse" in help_txt:
+        llama_cmd.extend(["--cache-reuse", "256"])
+    if "--slot-prompt-similarity" in help_txt:
+        llama_cmd.extend(["-sps", "0.5"])
+    if "--reasoning-format" in help_txt:
+        llama_cmd.extend(["--reasoning-format", "auto"])
+    if "--reasoning-preserve" in help_txt:
+        llama_cmd.append("--reasoning-preserve")
+    if "--reasoning-budget-enable" in help_txt:
+        llama_cmd.append("--reasoning-budget-enable")
+
+    # Activate native embedded GLM-5.3 MTP (`blk.45.nextn.*`) + prompt lookup if supported by build!
+    if "--spec-type" in help_txt:
+        if "draft-mtp" in help_txt and "ngram-mod" in help_txt:
+            llama_cmd.extend(["--spec-type", "draft-mtp,ngram-mod"])
+        elif "draft-mtp" in help_txt:
+            llama_cmd.extend(["--spec-type", "draft-mtp"])
+        elif "ngram-mod" in help_txt:
+            llama_cmd.extend(["--spec-type", "ngram-mod"])
+        if "--spec-draft-n-max" in help_txt:
+            llama_cmd.extend(["--spec-draft-n-max", "3"])
+        elif "--draft-max" in help_txt:
+            llama_cmd.extend(["--draft-max", "3"])
+        if "--spec-draft-p-min" in help_txt:
+            llama_cmd.extend(["--spec-draft-p-min", "0.5"])
+        elif "--draft-p-min" in help_txt:
+            llama_cmd.extend(["--draft-p-min", "0.5"])
+
+    log("llama-server cmd: " + " ".join(llama_cmd))
+    llama_proc = subprocess.Popen(llama_cmd, stdout=open("/content/llama_server.log", "w"), stderr=subprocess.STDOUT)
 
     for i in range(210):
+        if llama_proc.poll() is not None:
+            raise RuntimeError(
+                f"llama-server exited immediately (rc={llama_proc.returncode}):\n"
+                + open("/content/llama_server.log").read()[-1500:]
+            )
         try:
             with urllib.request.urlopen("http://127.0.0.1:11436/health", timeout=2) as r:
                 if r.status == 200:

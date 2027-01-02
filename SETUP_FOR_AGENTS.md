@@ -49,10 +49,10 @@ sysctl hw.memsize && system_profiler SPDisplaysDataType | grep -E "Chipset|VRAM|
 
 | Machine Profile | Recommended Flags | Expected Behavior |
 | :--- | :--- | :--- |
-| **12 GB VRAM + 16 GB RAM + NVMe SSD** (Minimum Spec) | `LLAMA_MOE_CACHE_DIRECT_IO=1` + `-ngl 999 -cmoe -lm dio --moe-cache-fit --moe-cache-host-mib 8192` *(Win; `11264` Linux)* `--moe-cache-cpu-share 0 --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 -ub 512 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable` | Brainstem (~6.0 GiB) + 128K KV (~1.4 GiB) + GPU LRU in VRAM; 8–11 GiB pinned Host RAM LRU; Direct-I/O NVMe (3.3×–4× faster than `mmap` thrash); zero swap. |
+| **12 GB VRAM + 16 GB RAM + NVMe SSD** (Minimum Spec) | `LLAMA_MOE_CACHE_DIRECT_IO=1` + `-ngl 999 -cmoe -lm dio --moe-cache-fit --moe-cache-host-mib 8192` *(Win; `11264` Linux)* `--moe-cache-cpu-share 0 --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 -ub 512 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 0 --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve` | Brainstem (~6.0 GiB) + 128K KV (~1.4 GiB) + GPU LRU in VRAM; 8–11 GiB pinned Host RAM LRU; Direct-I/O NVMe (3.3×–4× faster than `mmap` thrash); zero swap. |
 | **24 GB VRAM + 64 GB RAM + NVMe** | Same with `--moe-cache-host-mib 45056 --moe-cache-cpu-share 0.25 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --cache-ram 4096 -ub 2048 -b 2048` | ~14–15 GiB GPU LRU + ~44 GiB RAM LRU; minimal disk reads. *(128 GB RAM: drop `-lm dio` & `--moe-cache-host-mib` for 0 disk reads!)* |
-| **80 GB VRAM (A100/H100) + 167 GB RAM** | `-ngl 999 -cmoe --moe-cache-fit --moe-cache-mib 52000 --moe-cache-cpu-share 0 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --spec-draft-p-min 0.5 -ub 2048 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 16384 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable -np 2` | 100% RAM+VRAM resident (`0` disk reads); **~38–55+ tok/s** with native MTP + `ngram-mod` (`23–28 tok/s` without MTP). |
-| **Apple Silicon 128 GB+ Unified Memory** | `-ngl 999 --fit on --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable` | 100% unified-memory resident via Metal. |
+| **80 GB VRAM (A100/H100) + 167 GB RAM** | `-ngl 999 -cmoe --moe-cache-fit --moe-cache-mib 52000 --moe-cache-cpu-share 0 --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 --spec-draft-p-min 0.5 -ub 2048 -b 2048 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-ram 16384 --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve -np 2` | 100% RAM+VRAM resident (`0` disk reads); **~38–55+ tok/s** with native MTP + `ngram-mod` (`23–28 tok/s` without MTP). |
+| **Apple Silicon 128 GB+ Unified Memory** | `-ngl 999 --fit on --spec-type draft-mtp,ngram-mod --spec-draft-n-max 3 -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift --cache-reuse 256 -sps 0.5 -fa on --jinja --reasoning-format auto --reasoning-preserve` | 100% unified-memory resident via Metal. |
 
 ---
 
@@ -112,8 +112,8 @@ $env:LLAMA_MOE_CACHE_DIRECT_IO = "1"
   --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 `
   -ub 512 -b 2048 `
   -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift `
-  --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 `
-  -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable `
+  --cache-ram 0 --cache-reuse 256 -sps 0.5 `
+  -fa on --jinja --reasoning-format auto --reasoning-preserve `
   -np 1 -t 6 -tb 8 `
   --host 127.0.0.1 --port 11436
 ```
@@ -127,8 +127,8 @@ LLAMA_MOE_CACHE_DIRECT_IO=1 ./llama.cpp/build/bin/llama-server \
   --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 \
   -ub 512 -b 2048 \
   -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift \
-  --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 \
-  -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable \
+  --cache-ram 0 --cache-reuse 256 -sps 0.5 \
+  -fa on --jinja --reasoning-format auto --reasoning-preserve \
   -np 1 -t 6 -tb 8 \
   --host 127.0.0.1 --port 11436
 ```

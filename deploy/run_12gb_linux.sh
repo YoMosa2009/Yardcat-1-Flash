@@ -23,7 +23,7 @@ exec "$LLAMA_SERVER" \
   --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-p-min 0.7 \
   -ub 512 -b 2048 \
   -c 131072 -ctk q8_0 -ctv q8_0 --kv-unified --no-context-shift \
-  --cache-ram 0 --cache-reuse 256 --cache-reuse-hybrid -sps 0.5 \
-  -fa on --jinja --reasoning-format auto --reasoning-preserve --reasoning-budget-enable \
+  --cache-ram 0 --cache-reuse 256 -sps 0.5 \
+  -fa on --jinja --reasoning-format auto --reasoning-preserve \
   -np 1 -t "$THREADS" -tb "$THREADS_BATCH" \
   --host "$HOST" --port "$PORT"
